@@ -69,7 +69,14 @@ class LoginAutofillRepository(private val storage: Lazy<LoginsStorage>) {
         if (!current) return@withStorage false
         val guid = authorization.existingGuid
         if (guid == null) {
-            add(authorization.entry)
+            val existing = findLoginToUpdate(authorization.entry)
+            if (existing == null) {
+                add(authorization.entry)
+            } else if (existing.toEntry() != authorization.entry) {
+                update(existing.guid, authorization.entry)
+            } else {
+                return@withStorage true
+            }
         } else {
             if (get(guid) == null) return@withStorage false
             update(guid, authorization.entry)

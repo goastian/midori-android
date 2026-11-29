@@ -18,11 +18,10 @@ internal data class MemoryProfile(val name: String, val foreground: Int, val bac
 
     companion object {
         fun forDevice(lowRam: Boolean, ramMiB: Long, memoryClass: Int): MemoryProfile {
-            val background = if (lowRam || ramMiB <= 4096) 0 else 1
             return when {
-                lowRam || ramMiB <= 2048 || memoryClass <= 128 -> MemoryProfile("compact", 3, background)
-                ramMiB <= 4096 || memoryClass <= 256 -> MemoryProfile("balanced", 4, background)
-                else -> MemoryProfile("large", 5, background)
+                lowRam || ramMiB <= 2048 || memoryClass <= 128 -> MemoryProfile("compact", 3, 0)
+                ramMiB <= 4096 || memoryClass <= 256 -> MemoryProfile("balanced", 4, 0)
+                else -> MemoryProfile("large", 5, 0)
             }
         }
     }

@@ -44,7 +44,16 @@ class MemoryBudgetPolicyTest {
         policy.visibility(true)
         assertEquals(policy.profile.foreground, policy.limit)
         assertFalse(policy.canSuspendIdleSelection)
-        assertEquals(1, MemoryProfile.forDevice(false, 8192, 256).background)
+        for (ramMiB in listOf(5371L, 8192L, 12000L)) {
+            val cached = MemoryBudgetPolicy(MemoryProfile.forDevice(false, ramMiB, 512)) { 0 }
+            cached.visibility(true)
+            assertFalse(cached.canSuspendIdleSelection)
+            cached.visibility(false)
+            assertEquals(0, cached.limit)
+            assertTrue(cached.canSuspendIdleSelection)
+            cached.visibility(true)
+            assertEquals(cached.profile.foreground, cached.limit)
+        }
     }
 
     @Test fun repeatedPressureExtendsCooldownAndResumeDoesNotImmediatelyRaiseTheLimit() {

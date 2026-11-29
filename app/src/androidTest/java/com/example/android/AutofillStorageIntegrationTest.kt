@@ -16,6 +16,32 @@ import org.midorinext.android.storage.autofill.LoginAutofillRepository
 @RunWith(AndroidJUnit4::class)
 class AutofillStorageIntegrationTest {
     @Test
+    fun repeatedConfirmedCreatesReuseTheEncryptedLogin() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        val storage = SyncableLoginsStorage(context, lazy {
+            SecureAbove22Preferences(context, "midori_secure_storage_keys")
+        })
+        val repository = LoginAutofillRepository(lazy { storage })
+        val entry = LoginEntry(TEST_ORIGIN, TEST_ORIGIN,
+            username = "repeated-confirmation-test", password = "first-password")
+        try {
+            assertTrue(repository.saveConfirmed(entry, null))
+            val saved = storage.getByBaseDomain(TEST_DOMAIN).single { it.username == entry.username }
+            assertTrue(repository.saveConfirmed(entry, null))
+            assertTrue(repository.saveConfirmed(entry.copy(password = "updated-password"), null))
+
+            val matches = storage.getByBaseDomain(TEST_DOMAIN).filter { it.username == entry.username }
+            assertEquals(1, matches.size)
+            assertEquals(saved.guid, matches.single().guid)
+            assertEquals("updated-password", matches.single().password)
+        } finally {
+            storage.getByBaseDomain(TEST_DOMAIN).filter { it.username == entry.username }
+                .forEach { storage.delete(it.guid) }
+            storage.close()
+        }
+    }
+
+    @Test
     fun rootAndNestedSubdomainsKeepIndependentPasswordsForSameUsername() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
         val securePreferences = SecureAbove22Preferences(context, "midori_secure_storage_keys")

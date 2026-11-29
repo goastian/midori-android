@@ -60,6 +60,41 @@ class DiagnosticsErrorsTest {
     }
 
     @Test
+    fun loginStorageFailuresKeepOnlyAllowlistedCategories() {
+        val reasons = mapOf(
+            "SqliteFailure(Error { code: DiskFull, extended_code: 13 })" to "disk_full",
+            "database disk image is malformed" to "database_corrupt",
+            "SqliteFailure(Error { code: DatabaseBusy, extended_code: 5 })" to "database_busy",
+            "out of memory" to "out_of_memory",
+            "Database is closed" to "database_closed",
+        )
+        reasons.forEach { (reason, category) ->
+            val event = SentryEvent().apply {
+                exceptions = listOf(SentryException().apply {
+                    module = "mozilla.appservices.logins"
+                    type = "LoginsApiException\$UnexpectedLoginsApiException"
+                    value = "$reason password=secret https://example.invalid/account"
+                })
+            }
+            DiagnosticsPrivacy.scrub(event)
+            DiagnosticsPrivacy.scrub(event)
+            assertEquals(category, event.getTag("storage.failure"))
+            assertFalse(event.exceptions!!.single().value!!.contains("secret"))
+            assertFalse(event.message!!.formatted!!.contains("example.invalid"))
+        }
+        val unknown = SentryEvent().apply {
+            exceptions = listOf(SentryException().apply {
+                module = "mozilla.appservices.logins"
+                type = "LoginsApiException\$UnexpectedLoginsApiException"
+                value = "private unrecognized error"
+            })
+        }
+        DiagnosticsPrivacy.scrub(unknown)
+        assertNull(unknown.getTag("storage.failure"))
+        assertFalse(unknown.exceptions!!.single().value!!.contains("private"))
+    }
+
+    @Test
     fun historicalAnrsAreLimitedToTheCurrentConsentPeriod() {
         val event = SentryEvent().apply {
             timestamp = java.util.Date(1_000)

@@ -13,6 +13,25 @@ import java.lang.reflect.Proxy
 
 class LoginAutofillRepositoryTest {
     @Test
+    fun repeatedCreateConfirmationsReuseTheRecordSavedAfterValidation() = runBlocking {
+        val fixture = Fixture()
+        fixture.rows.clear()
+        val entry = fixture.original.toEntry()
+        assertEquals(LoginSaveDecision.Create, fixture.repository.validate(entry))
+
+        assertTrue(fixture.repository.saveConfirmed(entry, null))
+        val guid = fixture.rows.keys.single()
+        assertTrue(fixture.repository.saveConfirmed(entry, null))
+        assertEquals(listOf(guid), fixture.rows.keys.toList())
+        assertEquals(1, fixture.adds)
+
+        val changed = entry.copy(password = "updated-password")
+        assertTrue(fixture.repository.saveConfirmed(changed, null))
+        assertEquals(changed, fixture.rows.getValue(guid).toEntry())
+        assertEquals(1, fixture.adds)
+    }
+
+    @Test
     fun deletingLoginRevokesSaveCallbackAlreadyInFlight() = runBlocking {
         val fixture = Fixture()
         val entry = fixture.original.toEntry()
@@ -145,6 +164,7 @@ class LoginAutofillRepositoryTest {
     }
 
     private class Fixture {
+        var adds = 0
         val original = Login(
             guid = "stored-guid",
             origin = "https://example.org",
@@ -165,6 +185,7 @@ class LoginAutofillRepositoryTest {
                     rows.values.firstOrNull { it.origin == entry.origin && it.username == entry.username }
                 }
                 "add" -> (args!![0] as LoginEntry).let { entry ->
+                    adds++
                     Login("new-guid", entry.username, entry.password, entry.origin, entry.formActionOrigin, entry.httpRealm)
                         .also { rows[it.guid] = it }
                 }

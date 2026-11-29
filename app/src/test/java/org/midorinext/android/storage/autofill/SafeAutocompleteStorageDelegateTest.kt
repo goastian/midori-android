@@ -51,7 +51,7 @@ class SafeAutocompleteStorageDelegateTest {
         scope.coroutineContext[kotlinx.coroutines.Job]!!.children.toList().joinAll()
 
         assertEquals(1, initialized)
-        assertEquals(2, saved.size)
+        assertEquals(1, saved.size)
         assertEquals("https://example.org", saved.first().origin)
         assertEquals("user", saved.first().username)
         assertEquals("password", saved.first().password)
@@ -131,10 +131,20 @@ class SafeAutocompleteStorageDelegateTest {
         LoginsStorage::class.java.classLoader,
         arrayOf(LoginsStorage::class.java),
     ) { _, method, arguments ->
-        check(method.name == "add")
         val entry = arguments!![0] as LoginEntry
-        saved += entry
-        Login(guid = "saved-login", username = entry.username, password = entry.password, origin = entry.origin)
+        val stored = when (method.name) {
+            "findLoginToUpdate" -> saved.lastOrNull {
+                it.origin == entry.origin && it.formActionOrigin == entry.formActionOrigin &&
+                    it.httpRealm == entry.httpRealm && it.username == entry.username
+            }
+            "add" -> entry.also { saved += it }
+            else -> error("Unexpected operation: ${method.name}")
+        }
+        stored?.let {
+            Login(guid = "saved-login", username = it.username, password = it.password, origin = it.origin,
+                formActionOrigin = it.formActionOrigin, httpRealm = it.httpRealm,
+                usernameField = it.usernameField, passwordField = it.passwordField)
+        }
     } as LoginsStorage
 
     private fun passwordPreferences(enabled: Boolean) = AutofillPreferenceState().apply {

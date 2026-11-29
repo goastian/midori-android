@@ -7,6 +7,9 @@ import io.sentry.protocol.SentryException
 internal object DiagnosticsDescriptions {
     fun enrich(event: SentryEvent) {
         val exceptions = event.exceptions.orEmpty()
+        exceptions.firstNotNullOfOrNull(::loginStorageFailure)?.let {
+            event.setTag("storage.failure", it)
+        }
         exceptions.forEach { it.value = describe(it) }
         val exception = exceptions.lastOrNull()
         val source = when {
@@ -33,6 +36,26 @@ internal object DiagnosticsDescriptions {
             DiagnosticOperation.entries.any { it.name.lowercase(java.util.Locale.ROOT) == value }
         }?.let { operation ->
             event.contexts["midori_operation"] = mapOf("operation" to operation, "recoverable" to true)
+        }
+    }
+
+    private fun loginStorageFailure(exception: SentryException): String? {
+        if (exception.module != "mozilla.appservices.logins" &&
+            exception.type?.contains("LoginsApiException") != true) return null
+        val reason = exception.value.orEmpty().lowercase(java.util.Locale.ROOT)
+        return when {
+            "diskfull" in reason || "database or disk is full" in reason -> "disk_full"
+            "databasecorrupt" in reason || "notadatabase" in reason ||
+                "database disk image is malformed" in reason -> "database_corrupt"
+            "databasebusy" in reason || "databaselocked" in reason ||
+                "database is locked" in reason -> "database_busy"
+            "outofmemory" in reason || "out of memory" in reason -> "out_of_memory"
+            "database is closed" in reason -> "database_closed"
+            exception.type?.contains("InvalidKey") == true ||
+                exception.type?.contains("EncryptionFailed") == true ||
+                exception.type?.contains("DecryptionFailed") == true -> "encryption"
+            exception.type?.contains("InvalidRecord") == true -> "invalid_record"
+            else -> null
         }
     }
 

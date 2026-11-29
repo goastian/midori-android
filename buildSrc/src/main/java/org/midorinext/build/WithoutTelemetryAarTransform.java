@@ -86,6 +86,9 @@ public abstract class WithoutTelemetryAarTransform implements TransformAction<Tr
                     if (data != null && entry.getName().equals(GeckoPortLifecyclePatch.PORT + ".class")) {
                         data = GeckoPortLifecyclePatch.apply(data);
                     }
+                    if (data != null && entry.getName().equals(GeckoSelectionActionPatch.DELEGATE + ".class")) {
+                        data = GeckoSelectionActionPatch.apply(data);
+                    }
                     if (data != null && entry.getName().equals(MediaSessionLifecyclePatch.DELEGATE + ".class")) {
                         mediaSynchronousPromotion = MediaSessionLifecyclePatch.hasSynchronousPromotion(data);
                         data = MediaSessionLifecyclePatch.apply(data, MediaSessionLifecyclePatch.DELEGATE);
