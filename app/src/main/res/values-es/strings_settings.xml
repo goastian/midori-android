@@ -272,7 +272,7 @@
     <string name="settings_notifications_open_system_summary">Elija las categorías de notificación que Midori puede usar.</string>
     <string name="permissions_settings_label">Permisos</string>
     <string name="privacy_policy_url" translatable="false">https://astian.org/astian-privacy-policies/</string>
-    <string name="qwant_details_description" translatable="false">%1$s\nConstruir %2$s - Geco %3$s</string>
+    <string name="qwant_details_description" translatable="false">%1$s\nConstruir %2$s - Gecko %3$s</string>
     <string name="settings_tests_label" translatable="false">Pruebas</string>
     <string name="settings_tests_prompts_label" translatable="false">Indicaciones</string>
     <string name="licence_label" translatable="false">Licencia MPL 2.0</string>

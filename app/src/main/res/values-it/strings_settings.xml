@@ -201,7 +201,7 @@
     <string name="settings_accessibility_force_zoom_desc">Consenti pizzica e zoom anche sui siti che tentano di bloccarlo.</string>
     <string name="permissions_settings_label">Autorizzazioni</string>
     <string name="privacy_policy_url" translatable="false">https://astian.org/astian-privacy-policies/</string>
-    <string name="qwant_details_description" translatable="false">%1$s\nCostruisci %2$s - Geco %3$s</string>
+    <string name="qwant_details_description" translatable="false">%1$s\nCostruisci %2$s - Gecko %3$s</string>
     <string name="settings_tests_label" translatable="false">Test</string>
     <string name="settings_tests_prompts_label" translatable="false">Suggerimenti</string>
     <string name="licence_label" translatable="false">Licenza MPL 2.0</string>
