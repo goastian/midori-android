@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">Rendit</string>
+    <string name="bookmarks_sort_alphabetical">Titulli (A–Z)</string>
+    <string name="bookmarks_sort_newest">Më të rejat në fillim</string>
+    <string name="bookmarks_sort_oldest">Më të vjetrat në fillim</string>
+    <string name="bookmarks_sort_modified">Ndryshimi i fundit</string>
+    <string name="bookmarks_sort_accessed">Hapja e fundit</string>
+    <string name="bookmarks_sort_custom">Renditje e personalizuar</string>
+    <string name="bookmarks_move_up">Zhvendos lart</string>
+    <string name="bookmarks_move_down">Zhvendos poshtë</string>
+</resources>

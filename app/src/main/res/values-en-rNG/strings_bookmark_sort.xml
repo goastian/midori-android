@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">Sort</string>
+    <string name="bookmarks_sort_alphabetical">Title (A–Z)</string>
+    <string name="bookmarks_sort_newest">Newest first</string>
+    <string name="bookmarks_sort_oldest">Oldest first</string>
+    <string name="bookmarks_sort_modified">Last modified</string>
+    <string name="bookmarks_sort_accessed">Last opened</string>
+    <string name="bookmarks_sort_custom">Custom order</string>
+    <string name="bookmarks_move_up">Move up</string>
+    <string name="bookmarks_move_down">Move down</string>
+</resources>

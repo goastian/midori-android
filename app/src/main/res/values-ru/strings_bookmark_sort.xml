@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">Сортировка</string>
+    <string name="bookmarks_sort_alphabetical">По названию</string>
+    <string name="bookmarks_sort_newest">Сначала новые</string>
+    <string name="bookmarks_sort_oldest">Сначала старые</string>
+    <string name="bookmarks_sort_modified">По дате изменения</string>
+    <string name="bookmarks_sort_accessed">По последнему открытию</string>
+    <string name="bookmarks_sort_custom">Свой порядок</string>
+    <string name="bookmarks_move_up">Переместить выше</string>
+    <string name="bookmarks_move_down">Переместить ниже</string>
+</resources>

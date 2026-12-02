@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">Ayusin</string>
+    <string name="bookmarks_sort_alphabetical">Pamagat (A–Z)</string>
+    <string name="bookmarks_sort_newest">Pinakabago muna</string>
+    <string name="bookmarks_sort_oldest">Pinakaluma muna</string>
+    <string name="bookmarks_sort_modified">Huling binago</string>
+    <string name="bookmarks_sort_accessed">Huling binuksan</string>
+    <string name="bookmarks_sort_custom">Sariling pagkakasunod-sunod</string>
+    <string name="bookmarks_move_up">Ilipat pataas</string>
+    <string name="bookmarks_move_down">Ilipat pababa</string>
+</resources>

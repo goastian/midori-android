@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">क्रमबद्ध करें</string>
+    <string name="bookmarks_sort_alphabetical">शीर्षक के अनुसार</string>
+    <string name="bookmarks_sort_newest">सबसे नए पहले</string>
+    <string name="bookmarks_sort_oldest">सबसे पुराने पहले</string>
+    <string name="bookmarks_sort_modified">अंतिम बदलाव</string>
+    <string name="bookmarks_sort_accessed">अंतिम बार खोले गए</string>
+    <string name="bookmarks_sort_custom">मनचाहा क्रम</string>
+    <string name="bookmarks_move_up">ऊपर ले जाएँ</string>
+    <string name="bookmarks_move_down">नीचे ले जाएँ</string>
+</resources>

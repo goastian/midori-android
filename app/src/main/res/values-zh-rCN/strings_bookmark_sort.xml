@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">排序</string>
+    <string name="bookmarks_sort_alphabetical">按标题排序</string>
+    <string name="bookmarks_sort_newest">最新创建优先</string>
+    <string name="bookmarks_sort_oldest">最早创建优先</string>
+    <string name="bookmarks_sort_modified">最近修改优先</string>
+    <string name="bookmarks_sort_accessed">最近打开优先</string>
+    <string name="bookmarks_sort_custom">自定义顺序</string>
+    <string name="bookmarks_move_up">上移</string>
+    <string name="bookmarks_move_down">下移</string>
+</resources>

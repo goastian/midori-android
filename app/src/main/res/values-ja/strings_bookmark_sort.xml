@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">並べ替え</string>
+    <string name="bookmarks_sort_alphabetical">タイトル順</string>
+    <string name="bookmarks_sort_newest">作成日時が新しい順</string>
+    <string name="bookmarks_sort_oldest">作成日時が古い順</string>
+    <string name="bookmarks_sort_modified">更新日時順</string>
+    <string name="bookmarks_sort_accessed">最後に開いた順</string>
+    <string name="bookmarks_sort_custom">カスタム順</string>
+    <string name="bookmarks_move_up">上に移動</string>
+    <string name="bookmarks_move_down">下に移動</string>
+</resources>

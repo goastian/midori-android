@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">ترتیب دیں</string>
+    <string name="bookmarks_sort_alphabetical">عنوان کے لحاظ سے</string>
+    <string name="bookmarks_sort_newest">نئے پہلے</string>
+    <string name="bookmarks_sort_oldest">پرانے پہلے</string>
+    <string name="bookmarks_sort_modified">آخری ترمیم</string>
+    <string name="bookmarks_sort_accessed">آخری بار کھولا گیا</string>
+    <string name="bookmarks_sort_custom">اپنی مرضی کی ترتیب</string>
+    <string name="bookmarks_move_up">اوپر منتقل کریں</string>
+    <string name="bookmarks_move_down">نیچے منتقل کریں</string>
+</resources>

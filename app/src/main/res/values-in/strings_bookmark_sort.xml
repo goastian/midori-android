@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_sort">Urutkan</string>
+    <string name="bookmarks_sort_alphabetical">Judul (A–Z)</string>
+    <string name="bookmarks_sort_newest">Terbaru dahulu</string>
+    <string name="bookmarks_sort_oldest">Terlama dahulu</string>
+    <string name="bookmarks_sort_modified">Terakhir diubah</string>
+    <string name="bookmarks_sort_accessed">Terakhir dibuka</string>
+    <string name="bookmarks_sort_custom">Urutan khusus</string>
+    <string name="bookmarks_move_up">Pindahkan ke atas</string>
+    <string name="bookmarks_move_down">Pindahkan ke bawah</string>
+</resources>
