@@ -1,68 +1,68 @@
 package org.midorinext.android.ui.browser.pullToRefresh
 
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FloatTweenSpec
+import androidx.compose.animation.core.Animatable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.time.TimeSource
 
 @OptIn(ExperimentalMaterial3Api::class)
 interface CustomPullToRefreshState: PullToRefreshState {
-    fun addOffset(offset: Float)
+    fun addOffset(offset: Float): Float
     fun resetOffset()
     fun animateOffset(offset: Float, duration: Int)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberPullToRefreshState(): CustomPullToRefreshState {
-    return remember {
-        object: CustomPullToRefreshState {
-            private var coroutineScope = MainScope()
+    val scope = rememberCoroutineScope()
+    val threshold = with(LocalDensity.current) { 80.dp.toPx() }
+    return remember(scope, threshold) {
+        object : CustomPullToRefreshState {
+            private var verticalOffset by mutableFloatStateOf(0f)
+            private var animation: Job? = null
+            override var isAnimating by mutableStateOf(false)
+                private set
+            override val distanceFraction get() = verticalOffset / threshold
 
-            val positionalThreshold: Float = 250f
-            var verticalOffset: Float by mutableFloatStateOf(0f)
-
-            override var isAnimating: Boolean = false
-
-            override val distanceFraction: Float
-                get() = verticalOffset / positionalThreshold
-
-            override fun addOffset(offset: Float) {
-                verticalOffset = (verticalOffset + offset).coerceIn(0f, positionalThreshold)
+            override fun addOffset(offset: Float): Float {
+                animation?.cancel()
+                isAnimating = false
+                val previous = verticalOffset
+                verticalOffset = (verticalOffset + offset).coerceIn(0f, threshold)
+                return verticalOffset - previous
             }
 
             override fun resetOffset() {
+                animation?.cancel()
+                isAnimating = false
                 verticalOffset = 0f
             }
 
             override fun animateOffset(offset: Float, duration: Int) {
-                coroutineScope.launch {
+                animation?.cancel()
+                animation = scope.launch {
                     isAnimating = true
-                    val tween = FloatTweenSpec(duration, easing = FastOutLinearInEasing)
-                    val initialValue = verticalOffset
-                    val startMark = TimeSource.Monotonic.markNow()
-                    while (abs(verticalOffset - offset) > 0.5f) {
-                        val ns = startMark.elapsedNow().inWholeNanoseconds
-                        verticalOffset = tween.getValueFromNanos(ns, initialValue, offset, 0f)
-                        delay(10)
+                    try {
+                        Animatable(verticalOffset).animateTo(
+                            offset, androidx.compose.animation.core.tween(duration)
+                        ) { verticalOffset = value }
+                    } finally {
+                        isAnimating = false
                     }
-                    verticalOffset = offset
-                    isAnimating = false
                 }
             }
 
-            override suspend fun animateToHidden() {}
-            override suspend fun animateToThreshold() {}
-            override suspend fun snapTo(targetValue: Float) {}
+            override suspend fun animateToHidden() { animateOffset(0f, 200) }
+            override suspend fun animateToThreshold() { animateOffset(threshold, 200) }
+            override suspend fun snapTo(targetValue: Float) {
+                resetOffset()
+                verticalOffset = targetValue.coerceIn(0f, 1f) * threshold
+            }
         }
     }
 }

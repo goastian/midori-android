@@ -1,6 +1,5 @@
 package org.midorinext.android.ui.browser.toolbar
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -16,19 +15,23 @@ class ThresholdNestedScrollConnection(
     private val scrollThreshold: Int = 10,
     private val consecutiveThreshold: Int = 4
 ) : NestedScrollConnection {
-    private var consecutiveScroll = 0
+    private var distance = 0f
+    private var notifiedSign = 0f
     private var lastOffsetSign = 0f
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (available.y.sign == lastOffsetSign && (available.y > scrollThreshold || available.y < -scrollThreshold)) {
-            consecutiveScroll++
-        } else {
-            consecutiveScroll = 0
+        if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+        val direction = available.y.sign
+        if (direction != lastOffsetSign) {
+            distance = 0f
+            notifiedSign = 0f
         }
-        if (consecutiveScroll > consecutiveThreshold) {
-            onScroll(available.y.sign)
+        distance += kotlin.math.abs(available.y)
+        if (distance >= scrollThreshold * (consecutiveThreshold + 1) && notifiedSign != direction) {
+            notifiedSign = direction
+            onScroll(direction)
         }
-        lastOffsetSign = available.y.sign
+        lastOffsetSign = direction
 
         // This connection only observes the gesture so the toolbar can react to its direction.
         // Consuming [available] here prevents GeckoView from receiving the scroll delta, which
@@ -36,10 +39,15 @@ class ThresholdNestedScrollConnection(
         return Offset.Zero
     }
 
+    fun resetGesture() {
+        distance = 0f
+        lastOffsetSign = 0f
+        notifiedSign = 0f
+    }
+
     override suspend fun onPreFling(available: Velocity): Velocity {
-        // TODO handle fling there too ? never seems to be called
-        Log.d("MIDORI_SCROLL", "fling $available")
-        return super.onPreFling(available)
+        resetGesture()
+        return Velocity.Zero
     }
 }
 

@@ -1,0 +1,239 @@
+package org.midorinext.android
+
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.view.allViews
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import mozilla.components.browser.state.action.TabListAction
+import mozilla.components.concept.engine.EngineView
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.midorinext.android.preferences.app.AppPreferences
+import org.midorinext.android.preferences.app.ToolbarPosition
+
+@RunWith(AndroidJUnit4::class)
+class ScrollGestureDeviceTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app get() = instrumentation.targetContext.applicationContext as MidoriApplication
+    private val requests = AtomicInteger()
+    private val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+    private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var scenario: ActivityScenario<MainActivity>
+    private lateinit var preferences: AppPreferences
+    private var fixtureId: String? = null
+    private var originalSelection: String? = null
+    private var onboarding = false
+
+    @Before fun prepare(): Unit = runBlocking {
+        check(BuildConfig.DEBUG)
+        executor.submit {
+            while (!server.isClosed) {
+                try {
+                    server.accept().use { socket ->
+                        socket.soTimeout = 2_000
+                        val reader = socket.getInputStream().bufferedReader()
+                        val request = reader.readLine().orEmpty()
+                        while (!reader.readLine().isNullOrEmpty()) { }
+                        if (request.contains("/scroll")) requests.incrementAndGet()
+                        val body = """
+                            <meta name="viewport" content="width=device-width, initial-scale=1">
+                            <style>body{margin:0;height:12000px;background:linear-gradient(#e8f5e9,#1565c0)}
+                            footer{position:fixed;bottom:0;background:white;width:100%;height:36px}</style>
+                            <h1>Midori scroll fixture</h1><footer>Fixed footer</footer>
+                            <script>function report(){document.title='Scroll '+Math.round(scrollY)}
+                            addEventListener('scroll',report);report();</script>
+                        """.trimIndent().toByteArray()
+                        socket.getOutputStream().apply {
+                            write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                            write(body)
+                        }
+                    }
+                } catch (error: java.io.IOException) { if (!server.isClosed) throw error }
+            }
+        }
+        preferences = app.appPreferencesRepository.get().flow.first()
+        val shared = PreferenceManager.getDefaultSharedPreferences(app)
+        val key = app.getString(R.string.pref_key_show_onboarding)
+        onboarding = shared.getBoolean(key, true)
+        shared.edit().putBoolean(key, false).commit()
+        app.appPreferencesRepository.get().apply {
+            updateHideToolbarOnScroll(true)
+            updatePullToRefreshEnabled(true)
+            updateCloseTabsOnExit(false)
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { app.store.get().state.restoreComplete }
+        originalSelection = app.store.get().state.selectedTabId
+        instrumentation.runOnMainSync {
+            fixtureId = app.tabsUseCases.get().addTab("http://127.0.0.1:${server.localPort}/scroll", selectTab = true, private = false)
+        }
+        compose.waitUntil(30_000) { scrollPosition() == 0 }
+    }
+
+    @After fun restore(): Unit = runBlocking {
+        try {
+            if (::scenario.isInitialized) {
+                instrumentation.runOnMainSync {
+                    originalSelection?.let { app.store.get().dispatch(TabListAction.SelectTabAction(it)) }
+                    fixtureId?.let { app.store.get().dispatch(TabListAction.RemoveTabAction(it)) }
+                }
+                compose.waitUntil(10_000) { app.store.get().state.tabs.none { it.id == fixtureId } }
+                app.sessionStorage.get().save(app.store.get().state)
+                scenario.close()
+            }
+            if (::preferences.isInitialized) app.appPreferencesRepository.get().apply {
+                updateToolbarPosition(preferences.toolbarPosition)
+                updateHideToolbarOnScroll(preferences.hideToolbarOnScroll)
+                updatePullToRefreshEnabled(preferences.pullToRefreshEnabled)
+                updateCloseTabsOnExit(preferences.closeTabsOnExit)
+            }
+            PreferenceManager.getDefaultSharedPreferences(app).edit()
+                .putBoolean(app.getString(R.string.pref_key_show_onboarding), onboarding).commit()
+        } finally { server.close(); executor.shutdownNow() }
+    }
+
+    @Test fun verticalDragsAndFlingsMoveContentAtBothToolbarPositionsWithoutReloading(): Unit = runBlocking {
+        val results = mutableListOf<String>()
+        for (position in listOf(ToolbarPosition.TOP, ToolbarPosition.BOTTOM)) {
+            app.appPreferencesRepository.get().updateToolbarPosition(position)
+            compose.waitForIdle()
+            val beforeRequests = requests.get()
+            val sizes = mutableSetOf<Pair<Int, Int>>()
+            var engine: android.view.View? = null
+            val listener = android.view.View.OnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> sizes += (r - l) to (b - t) }
+            scenario.onActivity { activity ->
+                engine = activity.window.decorView.allViews.first { it is EngineView }
+                sizes += engine!!.width to engine!!.height
+                engine!!.addOnLayoutChangeListener(listener)
+            }
+            try {
+                repeat(3) { index ->
+                    val before = awaitScrollSettled()
+                    swipe(up = true, duration = if (index == 2) 120 else 700)
+                    compose.waitUntil(10_000) { (scrollPosition() ?: 0) > before + 30 }
+                    results += "$position upward $index: $before -> ${scrollPosition()}"
+                }
+                val before = awaitScrollSettled()
+                swipe(up = false, duration = 700)
+                results += "$position downward: $before -> ${scrollPosition()}"
+                compose.waitUntil(10_000) { (scrollPosition() ?: Int.MAX_VALUE) < before - 30 }
+                assertEquals("Scrolling within the page must not refresh it", beforeRequests, requests.get())
+                scenario.onActivity { engine!!.removeOnLayoutChangeListener(listener) }
+                assertEquals("Toolbar animation must keep renderer dimensions stable", 1, sizes.size)
+                val bitmap = instrumentation.uiAutomation.takeScreenshot()
+                File(app.cacheDir, "scroll-$position.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            } finally {
+                results += "$position final position: ${scrollPosition()}"
+                File(app.cacheDir, "scroll-gestures.txt").writeText(results.joinToString("\n"))
+                scenario.onActivity { engine?.removeOnLayoutChangeListener(listener) }
+            }
+        }
+        File(app.cacheDir, "scroll-gestures.txt").writeText(results.joinToString("\n"))
+    }
+
+    @Test fun pullToRefreshWorksAtTopAndRespectsDisabledPreference(): Unit = runBlocking {
+        val before = requests.get()
+        swipe(up = false, duration = 900)
+        compose.waitUntil(10_000) { requests.get() > before }
+        compose.waitUntil(10_000) { scrollPosition() == 0 }
+        app.appPreferencesRepository.get().updatePullToRefreshEnabled(false)
+        compose.waitForIdle()
+        val after = requests.get()
+        swipe(up = false, duration = 900)
+        compose.waitForIdle()
+        assertEquals("Disabled pull-to-refresh must leave the gesture to the page", after, requests.get())
+    }
+
+    @Test fun bookmarkSortMenuPersistsSelectionAndSupportsManualMoves(): Unit = runBlocking {
+        val repository = org.midorinext.android.storage.bookmarks.BookmarksRepository(
+            org.midorinext.android.storage.bookmarks.BookmarksDatabase.create(app), app
+        )
+        val folder = repository.addFolder(repository.root.guid, "Sort integration fixture").getOrThrow()
+        try {
+            repository.addItem(folder, "https://z.invalid", "Zulu fixture", 0u).getOrThrow()
+            repository.addItem(folder, "https://a.invalid", "Alpha fixture", 1u).getOrThrow()
+            repository.addItem(folder, "https://m.invalid", "Middle fixture", 2u).getOrThrow()
+            compose.onNodeWithContentDescription(app.getString(R.string.nav_menu)).performClick()
+            compose.onNodeWithTag("browser_menu_bookmarks").performClick()
+            compose.onNodeWithText("Sort integration fixture").performScrollTo().performClick()
+            compose.onNodeWithText(app.getString(R.string.bookmarks_sort)).performClick()
+            val choices = listOf(
+                R.string.bookmarks_sort_alphabetical, R.string.bookmarks_sort_newest,
+                R.string.bookmarks_sort_oldest, R.string.bookmarks_sort_modified,
+                R.string.bookmarks_sort_accessed, R.string.bookmarks_sort_custom
+            )
+            choices.forEach { compose.onNodeWithText(app.getString(it)).assertIsDisplayed() }
+            compose.onNodeWithText(app.getString(R.string.bookmarks_sort_alphabetical)).performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Alpha fixture").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(compose.onNodeWithText("Alpha fixture").fetchSemanticsNode().boundsInRoot.top <
+                compose.onNodeWithText("Zulu fixture").fetchSemanticsNode().boundsInRoot.top)
+            compose.onNodeWithText(app.getString(R.string.bookmarks_sort)).performClick()
+            compose.onNodeWithText(app.getString(R.string.bookmarks_sort_custom)).performClick()
+            compose.waitUntil(10_000) {
+                compose.onNodeWithText("Zulu fixture").fetchSemanticsNode().boundsInRoot.top <
+                    compose.onNodeWithText("Alpha fixture").fetchSemanticsNode().boundsInRoot.top
+            }
+            compose.onAllNodesWithContentDescription("more")[0].performClick()
+            compose.onNodeWithText(app.getString(R.string.bookmarks_move_down)).performClick()
+            compose.waitUntil(10_000) {
+                compose.onNodeWithText("Alpha fixture").fetchSemanticsNode().boundsInRoot.top <
+                    compose.onNodeWithText("Zulu fixture").fetchSemanticsNode().boundsInRoot.top
+            }
+            assertEquals(org.midorinext.android.preferences.app.BookmarkSortOrder.BOOKMARK_SORT_CUSTOM,
+                app.appPreferencesRepository.get().flow.first().bookmarkSortOrder)
+            val bitmap = instrumentation.uiAutomation.takeScreenshot()
+            File(app.cacheDir, "bookmark-sort-custom.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        } finally {
+            repository.deleteNode(folder)
+            app.appPreferencesRepository.get().updateBookmarkSortOrder(preferences.bookmarkSortOrder)
+        }
+    }
+
+    private fun swipe(up: Boolean, duration: Int) {
+        var x = 0; var top = 0; var bottom = 0
+        scenario.onActivity { activity ->
+            val view = activity.window.decorView.allViews.first { it is EngineView }
+            val location = IntArray(2); view.getLocationOnScreen(location)
+            x = location[0] + view.width / 2
+            top = location[1] + view.height / 4
+            bottom = location[1] + view.height * 3 / 4
+        }
+        val start = if (up) bottom else top
+        val end = if (up) top else bottom
+        instrumentation.uiAutomation.executeShellCommand("input swipe $x $start $x $end $duration").use {
+            ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+    }
+
+    private fun awaitScrollSettled(): Int {
+        var last = scrollPosition()
+        var changedAt = android.os.SystemClock.elapsedRealtime()
+        compose.waitUntil(10_000) {
+            val current = scrollPosition()
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (current != last) { last = current; changedAt = now }
+            current != null && now - changedAt >= 300
+        }
+        return last!!
+    }
+
+    private fun scrollPosition(): Int? = app.store.get().state.tabs.find { it.id == fixtureId }
+        ?.content?.title?.removePrefix("Scroll ")?.toIntOrNull()
+}

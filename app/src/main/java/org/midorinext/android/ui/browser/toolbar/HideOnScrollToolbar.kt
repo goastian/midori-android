@@ -7,6 +7,10 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -14,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import org.midorinext.android.preferences.app.ToolbarPosition
 import org.midorinext.android.ui.animation.reduceMotionRequested
@@ -35,7 +40,7 @@ fun HideOnScrollToolbar(
 
     val nestedScrollConnection = rememberThresholdNestedScrollConnection(
         onScroll = { sign ->
-            if (engineView?.canScrollVerticallyUp() == false) {
+            if (engineView?.canScrollVerticallyUp() == false && engineView.canScrollVerticallyDown() == false) {
                 toolbarState.updateVisibility(true)
             } else {
                 toolbarState.updateVisibility(sign == 1f)
@@ -46,11 +51,22 @@ fun HideOnScrollToolbar(
     )
 
     val contentModifier = if (!isFullScreen && !lock() && shouldHideOnScroll) {
-        Modifier.nestedScroll(nestedScrollConnection)
+        Modifier.nestedScroll(nestedScrollConnection).pointerInput(nestedScrollConnection) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                nestedScrollConnection.resetGesture()
+            }
+        }
     } else Modifier
 
     val dynamicToolbar = !isFullScreen && shouldHideOnScroll && !lock()
     val visible = !dynamicToolbar || toolbarState.visible || toolbarState.hasFocus
+    val reduceMotion = reduceMotionRequested()
+    val visibleFraction by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 120),
+        label = "scrollToolbarVisibility",
+    )
     val atBottom = toolbarPosition == ToolbarPosition.BOTTOM
     val toolbarHeightPx = with(LocalDensity.current) { ToolbarHeight.roundToPx() }
     val dynamicHeight = if (dynamicToolbar) toolbarHeightPx else 0
@@ -63,14 +79,16 @@ fun HideOnScrollToolbar(
         }
     }
     SideEffect {
-        engineView?.setVerticalClipping(if (dynamicToolbar && !visible) -dynamicHeight else 0)
+        engineView?.setVerticalClipping(if (dynamicToolbar) (-dynamicHeight * (1f - visibleFraction)).roundToInt() else 0)
     }
 
     // Translate a stable surface and let Gecko adjust its viewport without synchronous buffer resizes.
     val viewportModifier = if (isFullScreen) {
         Modifier.fillMaxSize()
     } else if (dynamicToolbar) {
-        Modifier.fillMaxSize().offset(y = if (visible && !atBottom) ToolbarHeight else 0.dp)
+        Modifier.fillMaxSize().graphicsLayer {
+            translationY = if (atBottom) 0f else toolbarHeightPx * visibleFraction
+        }
     } else {
         Modifier.fillMaxSize().padding(
             top = if (atBottom) 0.dp else ToolbarHeight,
@@ -85,7 +103,7 @@ fun HideOnScrollToolbar(
                 toolbar(Modifier.fillMaxSize().zIndex(2f))
             } else if (dynamicToolbar) {
                 DrawAnimatedToolbar(
-                    visible = visible,
+                    visibleFraction = visibleFraction,
                     toolbarPosition = toolbarPosition,
                     toolbar = toolbar,
                     modifier = Modifier
@@ -112,17 +130,11 @@ fun HideOnScrollToolbar(
 
 @Composable
 private fun DrawAnimatedToolbar(
-    visible: Boolean,
+    visibleFraction: Float,
     toolbarPosition: ToolbarPosition,
     toolbar: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val reduceMotion = reduceMotionRequested()
-    val visibleFraction by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 120),
-        label = "scrollToolbarVisibility",
-    )
     val direction = if (toolbarPosition == ToolbarPosition.BOTTOM) 1f else -1f
 
     // A fully hidden composable still participates in hit testing even with alpha = 0.
