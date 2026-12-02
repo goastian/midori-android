@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">Не удалось открыть выбор файлов. Убедитесь, что файловый менеджер включён, и повторите попытку.</string>
+</resources>

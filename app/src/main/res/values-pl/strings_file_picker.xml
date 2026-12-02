@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">Nie udało się otworzyć okna wyboru pliku. Sprawdź, czy menedżer plików jest włączony, i spróbuj ponownie.</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">ファイル選択画面を開けませんでした。ファイル管理アプリが有効になっていることを確認して、もう一度お試しください。</string>
+</resources>

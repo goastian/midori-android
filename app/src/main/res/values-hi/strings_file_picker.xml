@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">फ़ाइल चुनने का विकल्प नहीं खुल सका। जाँचें कि फ़ाइल मैनेजर चालू है और फिर से कोशिश करें।</string>
+</resources>

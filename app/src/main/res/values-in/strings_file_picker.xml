@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">Pemilih file tidak dapat dibuka. Pastikan pengelola file diaktifkan, lalu coba lagi.</string>
+</resources>

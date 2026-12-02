@@ -118,7 +118,7 @@ fun PromptFeature(
                 )
             }
 
-            is PromptRequest.File -> FilePicker(request, consume)
+            is PromptRequest.File -> FilePicker(request, consumeAfter)
             is PromptRequest.TimeSelection -> DateTimePicker(request, consume) // TODO report to mozilla that datetime is not opening when clicking on time component
             is PromptRequest.Color -> {
                 val colorPickerState = rememberColorPickerState(

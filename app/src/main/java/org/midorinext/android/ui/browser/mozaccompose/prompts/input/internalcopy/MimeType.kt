@@ -2,10 +2,10 @@ package org.midorinext.android.ui.browser.mozaccompose.prompts.input.internalcop
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -26,11 +26,7 @@ sealed class MimeType(
         },
     ) : MimeType(
         "image/",
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            listOf(Manifest.permission.CAMERA, Manifest.permission.READ_MEDIA_IMAGES)
-        } else {
-            listOf(Manifest.permission.CAMERA)
-        },
+        listOf(Manifest.permission.CAMERA),
     ) {
         /**
          * Build an image capture intent using the application FileProvider.
@@ -49,17 +45,17 @@ sealed class MimeType(
 
             val photoUri = getUri(context, "${context.packageName}.feature.prompts.fileprovider", photoFile)
 
-            return intent.apply { putExtra(MediaStore.EXTRA_OUTPUT, photoUri) }.addCaptureHint(request.captureMode)
+            return intent.apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                clipData = ClipData.newRawUri("", photoUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }.addCaptureHint(request.captureMode)
         }
     }
 
     object Video : MimeType(
         "video/",
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            listOf(Manifest.permission.CAMERA, Manifest.permission.READ_MEDIA_VIDEO)
-        } else {
-            listOf(Manifest.permission.CAMERA)
-        },
+        listOf(Manifest.permission.CAMERA),
     ) {
         override fun buildIntent(context: Context, request: PromptRequest.File) =
             Intent(MediaStore.ACTION_VIDEO_CAPTURE).withDeviceSupport(context)?.addCaptureHint(request.captureMode)
@@ -67,11 +63,7 @@ sealed class MimeType(
 
     object Audio : MimeType(
         "audio/",
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_MEDIA_AUDIO)
-        } else {
-            listOf(Manifest.permission.RECORD_AUDIO)
-        },
+        listOf(Manifest.permission.RECORD_AUDIO),
     ) {
         override fun buildIntent(context: Context, request: PromptRequest.File) =
             Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION).withDeviceSupport(context)
@@ -79,15 +71,7 @@ sealed class MimeType(
 
     object Wildcard : MimeType(
         "*/",
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            listOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_AUDIO,
-                Manifest.permission.READ_MEDIA_VIDEO
-            )
-        } else {
-            listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        },
+        emptyList(),
     ) {
         private val mimeTypeMap = MimeTypeMap.getSingleton()
 
@@ -99,16 +83,17 @@ sealed class MimeType(
             Intent(Intent.ACTION_GET_CONTENT).apply {
                 type = "*/*"
                 addCategory(Intent.CATEGORY_OPENABLE)
-                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                 if (request.mimeTypes.isNotEmpty()) {
                     val types = request.mimeTypes
                         .map {
-                            if (it.contains("/")) {
-                                it
+                            val type = it.trim().lowercase(Locale.ROOT)
+                            if (type.contains("/")) {
+                                type
                             } else {
-                                mimeTypeMap.getMimeTypeFromExtension(it) ?: "*/*"
+                                mimeTypeMap.getMimeTypeFromExtension(type.removePrefix(".")) ?: "*/*"
                             }
                         }
+                        .distinct()
                         .toTypedArray()
                     putExtra(Intent.EXTRA_MIME_TYPES, types)
                 }

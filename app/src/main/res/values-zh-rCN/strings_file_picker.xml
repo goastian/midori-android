@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">无法打开文件选择器。请确认已启用文件管理器，然后重试。</string>
+</resources>

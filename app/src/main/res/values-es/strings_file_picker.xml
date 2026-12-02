@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">No se pudo abrir el selector de archivos. Comprueba que haya un gestor de archivos habilitado e inténtalo de nuevo.</string>
+</resources>

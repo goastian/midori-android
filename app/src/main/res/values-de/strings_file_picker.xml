@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_picker_unavailable">Die Dateiauswahl konnte nicht geöffnet werden. Aktiviere einen Dateimanager und versuche es erneut.</string>
+</resources>
