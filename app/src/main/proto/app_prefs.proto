@@ -71,6 +71,15 @@ enum SearchEnginePreference {
   DUCKDUCKGO = 6;
 }
 
+enum BookmarkSortOrder {
+  BOOKMARK_SORT_ALPHABETICAL = 0;
+  BOOKMARK_SORT_NEWEST = 1;
+  BOOKMARK_SORT_OLDEST = 2;
+  BOOKMARK_SORT_MODIFIED = 3;
+  BOOKMARK_SORT_ACCESSED = 4;
+  BOOKMARK_SORT_CUSTOM = 5;
+}
+
 message AppPreferences {
   bool hide_toolbar_on_scroll = 1;
   ToolbarPosition toolbar_position = 2;
@@ -159,6 +168,7 @@ message AppPreferences {
   repeated string hidden_home_ads_keys = 93;
   bool home_ads_catalog_initialized = 94;
   bool prompt_card_security_code = 95;
+  BookmarkSortOrder bookmark_sort_order = 96;
 }
 
 message HomeShortcut {
