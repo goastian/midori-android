@@ -11,6 +11,9 @@ import org.midorinext.android.storage.bookmarks.BookmarksRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.midorinext.android.preferences.app.BookmarkSortOrder
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -36,7 +39,7 @@ class BookmarksScreenViewModel @Inject constructor(
     private val tabsUseCases: TabsUseCases,
     private val sessionUseCases: SessionUseCases,
     private val browserStore: BrowserStore,
-    appPreferencesRepository: AppPreferencesRepository,
+    private val appPreferencesRepository: AppPreferencesRepository,
     val browserIcons: BrowserIcons
 ): ViewModel() {
     private val openInCurrentTab = appPreferencesRepository.flow
@@ -62,9 +65,21 @@ class BookmarksScreenViewModel @Inject constructor(
             initialValue = true
         )
 
-    val bookmarks = snapshotFlow { folderGuid }
-        .flatMapLatest { bookmarksRepository.bookmarksPager(it) }
+    val sortOrder = appPreferencesRepository.flow.map { it.bookmarkSortOrder }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BookmarkSortOrder.BOOKMARK_SORT_ALPHABETICAL)
+
+    val bookmarks = combine(snapshotFlow { folderGuid }, sortOrder) { guid, sort -> guid to sort }
+        .distinctUntilChanged()
+        .flatMapLatest { (guid, sort) -> bookmarksRepository.bookmarksPager(guid, sort) }
         .cachedIn(viewModelScope)
+
+    fun sortBookmarks(order: BookmarkSortOrder) {
+        viewModelScope.launch { appPreferencesRepository.updateBookmarkSortOrder(order) }
+    }
+
+    fun reorderBookmark(item: BookmarkNode, offset: Int) {
+        viewModelScope.launch { bookmarksRepository.reorderBookmark(item.guid, offset) }
+    }
 
     fun destinationFolders(guid: String) = bookmarksRepository.folderChoices(guid)
 
@@ -111,6 +126,9 @@ class BookmarksScreenViewModel @Inject constructor(
     fun openBookmarkTab(item: BookmarkNode, private: Boolean = false, forceNewTab: Boolean = false) {
         val url = item.url?.toNormalizedUrl() ?: return
         val currentTab = browserStore.state.selectedTab
+        if (!private && (forceNewTab || !openInCurrentTab.value || currentTab?.content?.private != true)) {
+            viewModelScope.launch { bookmarksRepository.recordAccess(item.guid) }
+        }
         if (!forceNewTab && openInCurrentTab.value && currentTab != null && !private) {
             sessionUseCases.loadUrl(url = url, sessionId = currentTab.id)
         } else {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import androidx.room.withTransaction
+import org.midorinext.android.preferences.app.BookmarkSortOrder
 import org.midorinext.android.R
 import org.midorinext.android.suggest.Suggestion
 import org.midorinext.android.suggest.SuggestionProvider
@@ -56,9 +57,26 @@ class BookmarksRepository @Inject constructor(
     fun isUrlBookmarkedFlow(url: String): Flow<Boolean> =
         dao.isUrlBookmarkedFlow(url).flowOn(Dispatchers.IO)
 
-    fun bookmarksPager(guid: String) = Pager(pageConfig()) {
-        BookmarksPagingSource(db) { offset, count -> dao.getChildrenPage(guid, offset, count) }
+    fun bookmarksPager(guid: String, sort: BookmarkSortOrder = BookmarkSortOrder.BOOKMARK_SORT_ALPHABETICAL) = Pager(pageConfig()) {
+        BookmarksPagingSource(db) { offset, count -> dao.getChildrenPage(guid, offset, count, sort.name) }
     }.flow.map { data -> data.map { it.toMozillaBookmarkNode() } }
+
+    suspend fun recordAccess(guid: String) = withContext(Dispatchers.IO) {
+        dao.recordAccess(guid, System.currentTimeMillis())
+    }
+
+    suspend fun reorderBookmark(guid: String, offset: Int) = withContext(Dispatchers.IO) {
+        require(offset == -1 || offset == 1)
+        db.withTransaction {
+            val parent = dao.get(guid)?.parentGuid ?: return@withTransaction
+            val siblings = dao.getCustomOrderGuids(parent).toMutableList()
+            val index = siblings.indexOf(guid)
+            val target = index + offset
+            if (index < 0 || target !in siblings.indices) return@withTransaction
+            siblings.add(target, siblings.removeAt(index))
+            siblings.forEachIndexed { position, id -> dao.setPosition(id, position) }
+        }
+    }
 
     fun folderChoices(guid: String) = Pager(pageConfig()) {
         BookmarksPagingSource(db) { offset, count -> dao.getFolderChoices(guid, offset, count) }

@@ -7,6 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.RadioButton
+import org.midorinext.android.preferences.app.BookmarkSortOrder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +47,10 @@ fun BookmarksScreen(
         ScreenHeader(
             title = folder.title ?: stringResource(id = R.string.bookmarks),
             scrollableState = lazyListState,
-            actions = { NewFolderAction(viewModel) }
+            actions = {
+                BookmarkSortAction(viewModel)
+                NewFolderAction(viewModel)
+            }
         )
         BookmarksList(viewModel = viewModel, lazyListState = lazyListState, onBrowse = onBrowse)
     }
@@ -64,3 +73,32 @@ fun NewFolderAction(viewModel: BookmarksScreenViewModel) {
     }
 }
 
+
+@Composable
+private fun BookmarkSortAction(viewModel: BookmarksScreenViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected by viewModel.sortOrder.collectAsStateWithLifecycle()
+    val choices = listOf(
+        BookmarkSortOrder.BOOKMARK_SORT_ALPHABETICAL to R.string.bookmarks_sort_alphabetical,
+        BookmarkSortOrder.BOOKMARK_SORT_NEWEST to R.string.bookmarks_sort_newest,
+        BookmarkSortOrder.BOOKMARK_SORT_OLDEST to R.string.bookmarks_sort_oldest,
+        BookmarkSortOrder.BOOKMARK_SORT_MODIFIED to R.string.bookmarks_sort_modified,
+        BookmarkSortOrder.BOOKMARK_SORT_ACCESSED to R.string.bookmarks_sort_accessed,
+        BookmarkSortOrder.BOOKMARK_SORT_CUSTOM to R.string.bookmarks_sort_custom,
+    )
+    androidx.compose.foundation.layout.Box {
+        TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.bookmarks_sort)) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { (order, label) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    leadingIcon = { RadioButton(selected = selected == order, onClick = null) },
+                    onClick = {
+                        viewModel.sortBookmarks(order)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}

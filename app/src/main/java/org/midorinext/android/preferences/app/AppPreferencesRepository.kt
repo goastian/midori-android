@@ -39,6 +39,11 @@ class AppPreferencesRepository internal constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
 
+    suspend fun updateBookmarkSortOrder(order: BookmarkSortOrder) {
+        if (order == BookmarkSortOrder.UNRECOGNIZED) return
+        datastore.updateData { it.toBuilder().setBookmarkSortOrder(order).build() }
+    }
+
     suspend fun ensureHomeShortcuts() {
         datastore.updateData { it.withInitializedHomeShortcuts() }
     }

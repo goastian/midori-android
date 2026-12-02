@@ -11,7 +11,7 @@ internal class BookmarksPagingSource<T : Any>(
     private val db: BookmarksDatabase,
     private val query: suspend (offset: Int, count: Int) -> List<T>
 ) : PagingSource<Int, T>() {
-    private val observer = object : InvalidationTracker.Observer("bookmark_node") {
+    private val observer = object : InvalidationTracker.Observer("bookmark_node", "bookmark_usage") {
         override fun onInvalidated(tables: Set<String>) { invalidate() }
     }
 

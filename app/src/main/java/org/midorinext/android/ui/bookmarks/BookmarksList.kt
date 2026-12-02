@@ -36,6 +36,7 @@ import org.midorinext.android.ui.widgets.DropdownItem
 import org.midorinext.android.ui.widgets.EmptyPagePlaceholder
 import mozilla.components.concept.storage.BookmarkNode
 import mozilla.components.concept.storage.BookmarkNodeType
+import org.midorinext.android.preferences.app.BookmarkSortOrder
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
@@ -54,8 +55,9 @@ fun BookmarksList(
     SideEffect { org.midorinext.android.diagnostics.ScenarioMetrics.rows(
         org.midorinext.android.diagnostics.ScenarioMetrics.Rows.BOOKMARKS, retainedRows
     ) }
+    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val folder by viewModel.folder.collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel.folderGuid) { lazyListState.scrollToItem(0) }
+    LaunchedEffect(viewModel.folderGuid, sortOrder) { lazyListState.scrollToItem(0) }
 
     var editItem: BookmarkNode? by remember { mutableStateOf(null) }
     var moveItem: BookmarkNode? by remember { mutableStateOf(null) }
@@ -104,6 +106,18 @@ fun BookmarksList(
                                         icon = R.drawable.icons_paste,
                                         onClick = {
                                             clipboard.setPrimaryClip(ClipData.newRawUri(it, it.toUri()))
+                                            showMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                            if (sortOrder == BookmarkSortOrder.BOOKMARK_SORT_CUSTOM) {
+                                listOf(-1 to R.string.bookmarks_move_up, 1 to R.string.bookmarks_move_down).forEach { (offset, label) ->
+                                    DropdownItem(
+                                        text = stringResource(label),
+                                        icon = if (offset < 0) R.drawable.icons_arrow_up else R.drawable.icons_arrow_down,
+                                        onClick = {
+                                            viewModel.reorderBookmark(bookmark, offset)
                                             showMenu = false
                                         }
                                     )

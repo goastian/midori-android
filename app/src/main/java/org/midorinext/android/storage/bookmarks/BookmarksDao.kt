@@ -22,10 +22,26 @@ interface BookmarksDao {
     @Query("SELECT COUNT(*) FROM bookmark_node WHERE parentGuid IS :parent AND position IS NULL AND (dateAdded<:added OR (dateAdded=:added AND guid<:guid))")
     suspend fun syncFallbackIndex(parent: String?, added: Long, guid: String): Int
 
-    @Query("SELECT * FROM bookmark_node WHERE parentGuid = :guid " +
-        "ORDER BY CASE type WHEN 'SEPARATOR' THEN 0 WHEN 'FOLDER' THEN 1 ELSE 2 END, " +
-        "title COLLATE LOCALIZED, guid LIMIT :count OFFSET :offset")
-    suspend fun getChildrenPage(guid: String, offset: Int, count: Int): List<BookmarkNode>
+    @Query("SELECT node.* FROM bookmark_node node LEFT JOIN bookmark_usage usage ON node.guid = usage.guid " +
+        "WHERE node.parentGuid = :guid ORDER BY " +
+        "CASE WHEN :sort = 'BOOKMARK_SORT_ALPHABETICAL' THEN COALESCE(node.title, node.url, '') END COLLATE LOCALIZED, " +
+        "CASE WHEN :sort = 'BOOKMARK_SORT_NEWEST' THEN node.dateAdded END DESC, " +
+        "CASE WHEN :sort = 'BOOKMARK_SORT_OLDEST' THEN node.dateAdded END ASC, " +
+        "CASE WHEN :sort = 'BOOKMARK_SORT_MODIFIED' THEN COALESCE(usage.lastModified, node.dateAdded) END DESC, " +
+        "CASE WHEN :sort = 'BOOKMARK_SORT_ACCESSED' THEN COALESCE(usage.lastAccessed, 0) END DESC, " +
+        "CASE WHEN :sort = 'BOOKMARK_SORT_CUSTOM' THEN node.position IS NULL END, " +
+        "CASE WHEN :sort = 'BOOKMARK_SORT_CUSTOM' THEN node.position END, node.dateAdded, node.guid " +
+        "LIMIT :count OFFSET :offset")
+    suspend fun getChildrenPage(guid: String, offset: Int, count: Int, sort: String = "BOOKMARK_SORT_ALPHABETICAL"): List<BookmarkNode>
+
+    @Query("UPDATE bookmark_usage SET lastAccessed = :time WHERE guid = :guid")
+    suspend fun recordAccess(guid: String, time: Long)
+
+    @Query("SELECT guid FROM bookmark_node WHERE parentGuid = :parent ORDER BY position IS NULL, position, dateAdded, guid")
+    suspend fun getCustomOrderGuids(parent: String): List<String>
+
+    @Query("UPDATE bookmark_node SET position = :position WHERE guid = :guid AND position IS NOT :position")
+    suspend fun setPosition(guid: String, position: Int)
 
     @Query("SELECT folder.guid, folder.parentGuid, folder.title, " +
         "EXISTS(SELECT 1 FROM bookmark_node child WHERE child.parentGuid = folder.guid AND child.type = 'FOLDER') AS hasChildren " +
