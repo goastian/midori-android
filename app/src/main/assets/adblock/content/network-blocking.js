@@ -14,6 +14,11 @@
   let pendingPolicy = null;
   let applyingPolicy = false;
   const requests = new Map();
+  const waitingRequests = [];
+  let outgoingRequests = [];
+  let activeRequests = 0;
+  const maxActiveRequests = 32;
+  const maxWaitingRequests = 512;
   const responsePolicies = new Map();
   let ready;
   let markReady;
@@ -46,18 +51,70 @@
     return { cancel: true, saturated: true };
   }
 
+  async function acquireRequestSlot(port, milliseconds) {
+    if (nativePort !== port) return false;
+    if (activeRequests < maxActiveRequests && !waitingRequests.length) {
+      activeRequests++;
+      return true;
+    }
+    if (waitingRequests.length >= maxWaitingRequests) return false;
+    const entry = { port, resolve: null, waiting: true, reserved: false };
+    const available = new Promise(resolve => { entry.resolve = resolve; });
+    waitingRequests.push(entry);
+    let acquired = false;
+    try { acquired = await deadline(available, milliseconds, false); return acquired; }
+    finally {
+      if (entry.waiting) {
+        entry.waiting = false;
+        const index = waitingRequests.indexOf(entry);
+        if (index >= 0) waitingRequests.splice(index, 1);
+      } else if (entry.reserved && !acquired) releaseRequestSlot();
+    }
+  }
+
+  function releaseRequestSlot() {
+    activeRequests--;
+    while (waitingRequests.length) {
+      const entry = waitingRequests.shift();
+      entry.waiting = false;
+      if (entry.port !== nativePort) { entry.resolve(false); continue; }
+      activeRequests++;
+      entry.reserved = true;
+      entry.resolve(true);
+      break;
+    }
+  }
+
+  function sendRequest(port, message) {
+    outgoingRequests.push(message);
+    if (outgoingRequests.length !== 1) return;
+    const batch = outgoingRequests;
+    void Promise.resolve().then(() => {
+      if (outgoingRequests !== batch) return;
+      outgoingRequests = [];
+      if (nativePort !== port) return;
+      const current = batch.filter(request => requests.has(request.requestId));
+      if (!current.length) return;
+      try { port.postMessage({ type: "network_requests", requests: current }); }
+      catch { for (const request of current) requests.get(request.requestId)?.(null); }
+    });
+  }
+
   async function requestDecision(message) {
     const port = nativePort;
-    if (!port || requests.size >= 128) return saturatedDecision();
+    if (!port) return saturatedDecision();
+    const expires = performance.now() + (decisionReceived ? 1500 : 4000);
+    if (!await acquireRequestSlot(port, expires - performance.now())) return saturatedDecision();
     const requestId = ++nextRequestId;
-    const response = new Promise(resolve => { requests.set(requestId, resolve); });
     try {
-      port.postMessage({ type: "network_request", requestId, ...message });
-      const result = await deadline(response, decisionReceived ? 1500 : 4000, null);
+      if (nativePort !== port || performance.now() >= expires) return saturatedDecision();
+      const response = new Promise(resolve => { requests.set(requestId, resolve); });
+      sendRequest(port, { requestId, ...message });
+      const result = await deadline(response, Math.max(0, expires - performance.now()), null);
       if (typeof result?.cancel === "boolean") decisionReceived = true;
       return typeof result?.cancel === "boolean" ? result : saturatedDecision();
     } catch { return saturatedDecision(); }
-    finally { requests.delete(requestId); }
+    finally { requests.delete(requestId); releaseRequestSlot(); }
   }
 
   function policyKey(value) {
@@ -190,6 +247,10 @@
           requests.get(message.requestId)?.(message);
           return;
         }
+        if (message?.type === "network_responses") {
+          for (const response of message.responses || []) requests.get(response.requestId)?.(response);
+          return;
+        }
         if (message?.type !== "network_policy") return;
         if (typeof message.scriptlets === "string") {
           try { message = { ...message, scriptlets: JSON.parse(message.scriptlets) }; }
@@ -212,6 +273,8 @@
         decisionReceived = false;
         for (const resolve of requests.values()) resolve(null);
         requests.clear();
+        outgoingRequests = [];
+        for (const entry of waitingRequests.splice(0)) { entry.waiting = false; entry.resolve(false); }
         policy = null;
         policyApplied = false;
         markReady();

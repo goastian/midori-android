@@ -24,6 +24,7 @@ import mozilla.components.concept.engine.webextension.MessageHandler
 import mozilla.components.concept.engine.webextension.Port
 import mozilla.components.lib.state.ext.flow
 import org.json.JSONObject
+import org.json.JSONArray
 import org.mozilla.gecko.util.ThreadUtils.runOnUiThread
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
@@ -62,7 +63,8 @@ class NativeContentBlockingFeature @Inject constructor(
     private var sentNetworkPolicy: PolicyKey? = null
     val ready: Deferred<Unit> = bridgeReady
 
-    private data class NetworkRequest(val message: JSONObject, val port: WebExtension.Port, val queuedAt: Long)
+    private data class NetworkRequest(val message: JSONObject, val port: WebExtension.Port, val queuedAt: Long, val batched: Boolean)
+    private data class NetworkResponse(val request: NetworkRequest, val decision: JSONObject, val waitMs: Long)
     private val networkRequests = Channel<NetworkRequest>(128)
     private val cosmeticSignal = Channel<Unit>(Channel.CONFLATED)
     private val dirtyCosmeticPorts = linkedSetOf<Port>()
@@ -74,26 +76,41 @@ class NativeContentBlockingFeature @Inject constructor(
 
     init {
         scope.launch {
-            for (request in networkRequests) {
-                networkPending--
-                if (backgroundPort !== request.port) continue
-                val wait = android.os.SystemClock.elapsedRealtime() - request.queuedAt
-                maxNetworkWaitMs = maxOf(maxNetworkWaitMs, wait)
-                if (wait >= 1_200L) {
-                    recordSaturation()
-                    replyNetwork(request.message, request.port, JSONObject().put("cancel", true).put("saturated", true))
-                    continue
+            for (first in networkRequests) {
+                val batch = mutableListOf(first)
+                while (batch.size < 32) {
+                    batch += networkRequests.tryReceive().getOrNull() ?: break
                 }
-                val decision = withContext(Dispatchers.Default) {
-                    runCatching { networkBlocker.decision(request.message) }
-                        .getOrElse {
+                networkPending -= batch.size
+                val current = batch.filter { backgroundPort === it.port }
+                if (current.isEmpty()) continue
+                val startedAt = android.os.SystemClock.elapsedRealtime()
+                val responses = withContext(Dispatchers.Default) {
+                    current.map { request ->
+                        val wait = android.os.SystemClock.elapsedRealtime() - request.queuedAt
+                        val decision = if (wait >= 1_200L) {
+                            JSONObject().put("cancel", true).put("saturated", true)
+                        } else runCatching { networkBlocker.decision(request.message) }.getOrElse {
                             if (it is CancellationException) throw it
                             Log.w(TAG, "Could not calculate network decision", it)
                             JSONObject().put("cancel", true).put("saturated", true)
                         }
+                        NetworkResponse(request, decision, wait)
+                    }
                 }
-                if (decision.optBoolean("saturated")) recordSaturation()
-                if (backgroundPort === request.port) replyNetwork(request.message, request.port, decision)
+                val batchedResponses = JSONArray()
+                for ((request, decision, wait) in responses) {
+                    maxNetworkWaitMs = maxOf(maxNetworkWaitMs, wait)
+                    if (decision.optBoolean("saturated")) recordSaturation()
+                    if (backgroundPort !== request.port) continue
+                    if (request.batched) batchedResponses.put(decision.put("requestId", request.message.optLong("requestId")))
+                    else replyNetwork(request.message, request.port, decision)
+                }
+                if (batchedResponses.length() > 0) runCatching {
+                    current.first().port.postMessage(JSONObject().put("type", "network_responses").put("responses", batchedResponses))
+                }.onFailure { Log.w(TAG, "Could not send network decisions", it) }
+                val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+                if (BuildConfig.DEBUG && elapsed >= 100) Log.d(TAG, "Slow network batch: ${current.size} decisions in ${elapsed}ms")
             }
         }
         scope.launch {
@@ -186,12 +203,18 @@ class NativeContentBlockingFeature @Inject constructor(
             port.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, port: WebExtension.Port) {
                     if (message !is JSONObject) return
-                    if (BuildConfig.DEBUG && message.optString("type") != "network_request") {
+                    if (BuildConfig.DEBUG && message.optString("type") !in setOf("network_request", "network_requests")) {
                         Log.d(TAG, "Background message: ${message.optString("type")}")
                     }
                     when (message.optString("type")) {
                         "ready" -> sendNetworkPolicy()
                         "network_request" -> handleNetworkRequest(message, port)
+                        "network_requests" -> {
+                            val requests = message.optJSONArray("requests") ?: return
+                            for (index in 0 until minOf(requests.length(), 32)) {
+                                requests.optJSONObject(index)?.let { handleNetworkRequest(it, port, batched = true) }
+                            }
+                        }
                         "network_policy_applied" -> {
                             val config = sentPolicies.remove(message.optLong("policyId", -1))
                             if (config == settings.current.networkPolicyConfiguration() && message.optLong("revision", -1) == sources.revision.value &&
@@ -220,10 +243,10 @@ class NativeContentBlockingFeature @Inject constructor(
         }
     }
 
-    private fun handleNetworkRequest(message: JSONObject, port: WebExtension.Port) {
+    private fun handleNetworkRequest(message: JSONObject, port: WebExtension.Port, batched: Boolean = false) {
         val requestId = message.optLong("requestId", -1)
         if (requestId <= 0) return
-        val request = NetworkRequest(message, port, android.os.SystemClock.elapsedRealtime())
+        val request = NetworkRequest(message, port, android.os.SystemClock.elapsedRealtime(), batched)
         if (networkRequests.trySend(request).isSuccess) {
             networkPending++
             networkQueuePeak = maxOf(networkQueuePeak, networkPending)
