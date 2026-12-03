@@ -16,6 +16,8 @@ data class OfficialFilter(
 }
 
 object OfficialFilterCatalog {
+    const val BYPASS_PAYWALLS_ID = "bypass-paywalls-clean"
+
     val all = listOf(
         OfficialFilter("easyprivacy", "EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", true,
             defaultEnabled = true, fallbackAsset = "easyprivacy"),
@@ -35,6 +37,9 @@ object OfficialFilterCatalog {
             "https://filters.adtidy.org/extension/chromium/filters/2.txt", false, defaultEnabled = true),
         OfficialFilter("adguard-mobile", "AdGuard · Mobile Ads",
             "https://filters.adtidy.org/extension/chromium/filters/11.txt", false, defaultEnabled = true),
+        OfficialFilter(BYPASS_PAYWALLS_ID, "Bypass Paywalls Clean",
+            "https://gitflic.ru/project/magnolia1234/bypass-paywalls-clean-filters/blob/raw?file=bpc-paywall-filter.txt",
+            false, defaultEnabled = true, fallbackAsset = "bpc-paywall-filter"),
         OfficialFilter("regional-albanian", "Albanian · Adblock List for Albania",
             "https://raw.githubusercontent.com/AnXh3L0/blocklist/master/albanian-easylist-addition/Albania.txt",
             false, localeDefaults = setOf("sq")),

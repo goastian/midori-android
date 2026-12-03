@@ -9,6 +9,8 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val PAYWALL_DEFAULT_MIGRATED = "bypass_paywalls_default_migrated"
+
 enum class BlockingLevel { OFF, TRACKERS, TRACKERS_AND_ADS }
 
 data class BlockingSource(
@@ -59,10 +61,12 @@ class AdBlockSettings @Inject constructor(@ApplicationContext private val contex
     val current: AdBlockConfiguration get() = mutable.value
 
     init {
-        if (preferences.contains("excluded_hosts") || !preferences.contains("official_sources")) {
+        if (preferences.contains("excluded_hosts") || !preferences.contains("official_sources") ||
+            !preferences.getBoolean(PAYWALL_DEFAULT_MIGRATED, false)) {
             preferences.edit()
                 .putStringSet("site_levels", current.siteLevels.map { "${it.key}|${it.value.name}" }.toSet())
                 .putStringSet("official_sources", current.officialEnabled)
+                .putBoolean(PAYWALL_DEFAULT_MIGRATED, true)
                 .remove("excluded_hosts")
                 .apply()
         }
@@ -162,13 +166,18 @@ class AdBlockSettings @Inject constructor(@ApplicationContext private val contex
             )
         }.sortedBy { it.url }
         val language = context.resources.configuration.locales[0]?.language ?: Locale.getDefault().language
-        val officialEnabled = if (preferences.contains("official_sources")) {
+        val storedOfficialEnabled = if (preferences.contains("official_sources")) {
             preferences.getStringSet("official_sources", emptySet()).orEmpty().toSet()
         } else {
             OfficialFilterCatalog.defaults(language).toMutableSet().apply {
                 if (!preferences.getBoolean("built_in_trackers", true)) remove("easyprivacy")
                 if (!preferences.getBoolean("built_in_ads", true)) remove("easylist")
             }
+        }
+        val officialEnabled = if (preferences.getBoolean(PAYWALL_DEFAULT_MIGRATED, false)) {
+            storedOfficialEnabled
+        } else {
+            storedOfficialEnabled + OfficialFilterCatalog.BYPASS_PAYWALLS_ID
         }
         val officialUpdatedAt = preferences.getStringSet("official_updated", emptySet()).orEmpty()
             .mapNotNull { entry ->

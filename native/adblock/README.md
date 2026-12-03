@@ -1,21 +1,21 @@
-# Motor nativo de Midori Android
+# Midori Android Native Engine
 
-El adaptador JNI usa `brave/adblock-rust` 0.13.3, revisión
-`6028a6d5735f1e81346eeef73c194c7240035248`, fijada también en `Cargo.lock`.
-La biblioteca Rust es independiente de Chromium. GeckoView aplica sus decisiones
-mediante la extensión interna de Midori.
+The JNI adapter uses `brave/adblock-rust` version 0.13.3, revision
+`6028a6d5735f1e81346eeef73c194c7240035248`, which is also pinned in `Cargo.lock`.
+The Rust library is independent of Chromium. GeckoView implements its decisions
+via Midori’s internal extension.
 
-Se necesita Python 3, Rust 1.98.0 y Android NDK 29.0.14206865. Preparación:
+Python 3, Rust 1.98.0, and Android NDK 29.0.14206865 are required. Setup:
 
 ```sh
 rustup toolchain install 1.98.0 --profile minimal
 rustup target add --toolchain 1.98.0 aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 ```
 
-Gradle compila y empaqueta la biblioteca automáticamente para las ABI del proyecto.
-`-PfullAbiBuild=true` incluye también x86. La biblioteca Linux de las pruebas JVM
-se construye con `buildHostAdblock`. El enlace Android conserva alineación de
-16 KiB. No se incluyen bibliotecas precompiladas externas en el repositorio.
+Gradle automatically compiles and packages the library for the project's ABIs.
+Using `-PfullAbiBuild=true` also includes x86. The Linux library for JVM tests
+is built using `buildHostAdblock`. The Android build maintains 16 KiB alignment.
+No external precompiled libraries are included in the repository.
 
 ```sh
 cargo +1.98.0 test --locked --manifest-path native/adblock/Cargo.toml
@@ -24,24 +24,20 @@ cargo +1.98.0 test --locked --manifest-path native/adblock/Cargo.toml
 python3 scripts/vendor-adblock-licenses.py
 ```
 
-Las listas se preprocesan para las capacidades de Gecko y se reúnen antes de
-compilar dos motores: rastreadores y protección completa. El motor usa su propia
-resolución de dominios y sufijos privados. Las excepciones explícitas `$document`
-se compilan también por separado para permitir la página y sus marcos sin
-convertir una excepción de un script en una excepción de toda la página.
+Filter lists are preprocessed for Gecko’s capabilities and aggregated before
+compiling two engines: one for trackers and one for full protection. The engine
+handles its own domain and private suffix resolution. Explicit `$document` exceptions are also compiled separately, ensuring that an exception triggered by a script does not escalate into an exception for the entire page (including its frames).
 
-Los identificadores JNI se guardan en un registro sincronizado con referencias
-`Arc`; no se convierten punteros sin validar a enteros. La sustitución de los
-motores conserva consultas concurrentes y libera los motores anteriores.
-Los errores de JNI se convierten en excepciones Java y el puente conserva la
-carga de la página si falla una consulta.
+JNI identifiers are stored in a registry synchronized with `Arc` references; unvalidated pointers are never converted into integers. When engine instances are replaced, concurrent queries are preserved, and the previous engine instances are released. JNI errors are converted into Java exceptions, and the bridge ensures that the page remains loaded even if a query fails.
 
-La serialización combina las dos representaciones de adblock-rust con una longitud
-de 64 bits validada. Las cachés se identifican por la revisión del motor, la versión
-del adaptador, las listas preprocesadas y los recursos incluidos. Los respaldos
-binarios del APK se generan con el mismo adaptador y se verifican en GeckoView.
+Serialization combines the two `adblock-rust` representations, using a validated 64-bit length field. Caches are identified based on the engine revision, adapter version, preprocessed lists, and included resources. Binary backups for the APK are generated using the same adapter and verified within GeckoView.
 
-Los scriptlets continúan usando los catálogos fijados de uBlock y AdGuard. Rust
-procesa red y selectores; no ejecuta código obtenido de las suscripciones.
-Las licencias del motor y de sus dependencias están incluidas en
-`app/src/main/assets/adblock/rust-licenses`.
+Scriptlets continue to utilize the established catalogs from uBlock and AdGuard. Rust handles network-related tasks and selectors; it does not execute code retrieved from subscriptions. Licensing information for the engine and its dependencies can be found in `app/src/main/assets/adblock/rust-licenses`.
+
+The integrated "Bypass Paywalls Clean" list shares its source and backend with the desktop version. The [paywall analysis and integration documentation](../../../src/browser/components/blocker/PAYWALLS.md) details its activation, scope, and validation. Its representations are regenerated via the `:app:generateBundledFilters` task, alongside other bundled sources.
+
+The internal extension (version 2.8) applies supported hiding and styling actions using user CSS—including content added after the initial page load. These rules avoid the need for JavaScript DOM traversal and do not require a procedural observer. The CSS is limited to 65,536 characters; more complex actions continue to be handled by the existing execution mechanism. The `NativeCosmeticsDeviceTest` and `CosmeticRetentionDeviceTest` tests
+verify new content, exceptions, the removal of styles, and retention during
+normal and private browsing. `scripts/tests/cosmetic-native-styles.cjs` allows
+for comparing the current script against a previous version using Playwright;
+its synthetic timing data does not represent the full load of real-world websites.

@@ -68,3 +68,11 @@ adblock-rust engine and Midori's JNI adapter. The underlying lists retain the
 licenses stated above. Regenerate these and the JSON snapshots together using
 :app:generateBundledFilters. Their filenames are SHA-256 fingerprints of the
 adapter format, engine revision, filter text and bundled replacement resources.
+
+bpc-paywall-filter.txt is an unmodified Bypass Paywalls Clean filter snapshot,
+version 4.4.9.9, downloaded on 2026-12-03 from
+https://gitflic.ru/project/magnolia1234/bypass-paywalls-clean-filters/blob/raw?file=bpc-paywall-filter.txt
+Copyright (c) 2020, magnolia1234. Distributed under MIT; the complete notice is
+included in LICENSE-Bypass-Paywalls-Clean.txt. The corresponding compiled JSON
+and engine text retain this attribution. This list is enabled by default and is
+included in the full protection binary snapshot, but not the trackers-only one.

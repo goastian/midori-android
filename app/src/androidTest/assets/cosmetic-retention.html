@@ -17,6 +17,21 @@ async function settled(predicate, label) {
 window.runRetention = async (cycles = 20, interval = 0) => {
   const samples = [], started = performance.now();
   try {
+    cosmetic.update([
+      {selector:[{type:'css-selector',arg:'.native-hide'}]},
+      {selector:[{type:'css-selector',arg:'.native-unlock'}],action:{type:'style',arg:'overflow: auto !important'}},
+    ].map(JSON.stringify));
+    const gate = document.createElement('div');
+    gate.className='native-hide';
+    const text = document.createElement('div');
+    text.className='native-unlock'; text.style.overflow='hidden';
+    document.querySelector('#spa').append(gate,text);
+    check(getComputedStyle(gate).display === 'none', 'future content hidden without a timer');
+    check(getComputedStyle(text).overflow === 'auto', 'future content unlocked without a timer');
+    check(text.style.overflow === 'hidden', 'inline styles stay intact');
+    cosmetic.update([]);
+    check(getComputedStyle(gate).display !== 'none' && getComputedStyle(text).overflow === 'hidden', 'native styles are reversible');
+    gate.remove(); text.remove();
     cosmetic.update(rules);
     for (let cycle = 0; cycle < cycles; cycle++) {
       const parent = document.createElement('div'); parent.className = 'route';

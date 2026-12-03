@@ -5,7 +5,7 @@ globalThis.MidoriCosmetics = (() => {
     let generation = 0;
     const marker = () => `data-midori-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(16)).join("")}-${generation++}`;
     let attribute = marker();
-    let rules = [], signature = "", timer = null, cursor = 0, work = null, rerun = false;
+    let rules = [], directStyles = [], signature = "", timer = null, cursor = 0, work = null, rerun = false;
     const marked = new Map(), removed = new Map(), attributes = new Map();
     let attributeRecords = new WeakMap();
     const maxNodes = 2048, maxCharacters = 131072, maxAttributes = 512;
@@ -252,13 +252,30 @@ globalThis.MidoriCosmetics = (() => {
       marked.set(index, nextRefs);
     }
 
+    function directStyle(rule) {
+      if (rule.selector.length !== 1 || rule.selector[0]?.type !== "css-selector" ||
+          rule.action && rule.action.type !== "style") return null;
+      const selector = rule.selector[0].arg;
+      const declarations = rule.action ? rule.action.arg : "display: none !important";
+      if (typeof selector !== "string" || selector.length > 4096 || /[{}\r\n]|:scope|^[>+~]/.test(selector) ||
+          typeof declarations !== "string" || declarations.length > 4096 ||
+          /[{}\r\n@]|url\s*\(|image-set\s*\(/i.test(declarations) || !CSS.supports(`selector(${selector})`)) return null;
+      const style = document.createElement("span").style;
+      style.cssText = declarations;
+      if (!style.length) return null;
+      for (let index = 0; index < style.length; index++) {
+        if (style.getPropertyPriority(style.item(index)) !== "important") return null;
+      }
+      return { selector, declarations: style.cssText };
+    }
+
     function styles() {
-      return rules.flatMap((rule, index) => {
+      return directStyles.concat(rules.flatMap((rule, index) => {
         if (rule.action && rule.action.type !== "style" && rule.action.type !== "remove") return [];
         const declarations = rule.action?.type === "style" ? rule.action.arg : "display: none !important";
         if (/[{}\r\n@]|url\s*\(/i.test(declarations)) return [];
         return [{selector: `[${attribute}~="r${index}"]`, declarations}];
-      });
+      }));
     }
 
     function* applyWithPruning(rule, index) {
@@ -309,9 +326,18 @@ globalThis.MidoriCosmetics = (() => {
         const next = JSON.stringify(values);
         if (next === signature) return;
         clear(); signature = next;
+        let styleLength = 0;
+        directStyles = [];
         rules = values.slice(0, 2048).flatMap(value => {
           try { const rule = JSON.parse(value); return Array.isArray(rule.selector) && rule.selector.length <= 32 ? [rule] : []; }
           catch { return []; }
+        }).filter(rule => {
+          const style = directStyle(rule);
+          const length = style ? style.selector.length + style.declarations.length + 6 : 0;
+          if (!style || styleLength + length > 64 * 1024) return true;
+          styleLength += length;
+          directStyles.push(style);
+          return false;
         });
         changed(styles());
         if (rules.length) {
@@ -319,7 +345,7 @@ globalThis.MidoriCosmetics = (() => {
           run();
         }
       },
-      disconnect() { clear(); rules = []; signature = ""; changed([]); },
+      disconnect() { clear(); rules = []; directStyles = []; signature = ""; changed([]); },
     };
   }
   return { create };

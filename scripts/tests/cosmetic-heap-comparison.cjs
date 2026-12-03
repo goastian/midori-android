@@ -16,7 +16,10 @@ const cp = require('node:child_process');
       await page.evaluate(() => {
         const nativeTimeout = window.setTimeout.bind(window);
         window.setTimeout = (callback, ms) => nativeTimeout(callback, Math.min(ms, 1));
-        window.cosmetic = MidoriCosmetics.create(() => {});
+        const sheet = document.createElement('style'); document.head.append(sheet);
+        window.cosmetic = MidoriCosmetics.create(styles => {
+          sheet.textContent = styles.map(item => `${item.selector}{${item.declarations}}`).join('\n');
+        });
         cosmetic.update([
           {selector:[{type:'css-selector',arg:'.remove'}],action:{type:'remove'}},
           {selector:[{type:'css-selector',arg:'.attributes'}],action:{type:'remove-attr',arg:'data-ad'}},
@@ -32,7 +35,10 @@ const cp = require('node:child_process');
           route.innerHTML=Array.from({length:1000}, (_,i)=>`<div class="remove"><span>advert ${i}</span></div><div class="attributes" data-ad="original">attr</div><div class="hidden">hidden</div>`).join('');
           root.append(route);
         });
-        await page.waitForFunction(() => document.querySelector('.hidden')?.getAttributeNames().some(name=>name.startsWith('data-midori-')));
+        await page.waitForFunction(() => {
+          const node = document.querySelector('.hidden');
+          return node && getComputedStyle(node).display === 'none';
+        });
         await page.evaluate(() => document.querySelector('main').replaceChildren());
         await page.waitForTimeout(100);
         await session.send('HeapProfiler.collectGarbage');
