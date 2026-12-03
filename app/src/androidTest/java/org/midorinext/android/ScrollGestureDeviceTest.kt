@@ -1,8 +1,9 @@
 package org.midorinext.android
 
-import android.os.ParcelFileDescriptor
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.view.allViews
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
@@ -29,8 +30,11 @@ class ScrollGestureDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as MidoriApplication
     private val requests = AtomicInteger()
+    private val contextMenus = AtomicInteger()
+    private val linkClicks = AtomicInteger()
     private val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val executor = Executors.newSingleThreadExecutor()
+    private val gestures = Executors.newSingleThreadExecutor()
     private lateinit var scenario: ActivityScenario<MainActivity>
     private lateinit var preferences: AppPreferences
     private var fixtureId: String? = null
@@ -48,22 +52,28 @@ class ScrollGestureDeviceTest {
                         val request = reader.readLine().orEmpty()
                         while (!reader.readLine().isNullOrEmpty()) { }
                         if (request.contains("/scroll")) requests.incrementAndGet()
+                        if (request.contains("/context")) contextMenus.incrementAndGet()
+                        if (request.contains("/clicked")) linkClicks.incrementAndGet()
                         val body = """
                             <meta name="viewport" content="width=device-width, initial-scale=1">
                             <style>body{margin:0;height:12000px;background:linear-gradient(#e8f5e9,#1565c0)}
                             footer{position:fixed;bottom:0;background:white;width:100%;height:36px}</style>
-                            <h1>Midori scroll fixture</h1><footer>Fixed footer</footer>
+                            <style>a{display:block;padding:8px;height:260px}img{width:100%;height:220px}</style>
+                            <h1>Midori scroll fixture</h1>
+                            ${(0..59).joinToString("") { "<a href='/clicked'><img src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iMjAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iIzQ2OGI1YSIvPjx0ZXh0IHg9IjMwIiB5PSIxMDAiIGZpbGw9IndoaXRlIiBmb250LXNpemU9IjI4Ij5MaW5rZWQgaW1hZ2U8L3RleHQ+PC9zdmc+'>Link $it</a>" } }
+                            <footer>Fixed footer</footer>
                             <script>function report(){document.title='Scroll '+Math.round(scrollY)}
-                            addEventListener('scroll',report);report();</script>
+                            addEventListener('scroll',report);addEventListener('contextmenu',()=>fetch('/context'));report();</script>
                         """.trimIndent().toByteArray()
                         socket.getOutputStream().apply {
                             write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                             write(body)
                         }
                     }
-                } catch (error: java.io.IOException) { if (!server.isClosed) throw error }
+                } catch (_: java.io.IOException) { }
             }
         }
+        if (!app.diagnostics.get().consent.value.answered) app.diagnostics.get().setEnabled(false).join()
         preferences = app.appPreferencesRepository.get().flow.first()
         val shared = PreferenceManager.getDefaultSharedPreferences(app)
         val key = app.getString(R.string.pref_key_show_onboarding)
@@ -74,13 +84,37 @@ class ScrollGestureDeviceTest {
             updatePullToRefreshEnabled(true)
             updateCloseTabsOnExit(false)
         }
-        scenario = ActivityScenario.launch(MainActivity::class.java)
+        instrumentation.runOnMainSync { app.initializeBrowser("scroll_test") }
         compose.waitUntil(30_000) { app.store.get().state.restoreComplete }
         originalSelection = app.store.get().state.selectedTabId
-        instrumentation.runOnMainSync {
-            fixtureId = app.tabsUseCases.get().addTab("http://127.0.0.1:${server.localPort}/scroll", selectTab = true, private = false)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(60_000) {
+            compose.onAllNodesWithContentDescription(app.getString(R.string.nav_menu)).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.waitUntil(30_000) { scrollPosition() == 0 }
+        compose.waitForIdle()
+        scenario.onActivity { activity ->
+            activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                action = Intent.ACTION_VIEW
+                data = Uri.parse("http://127.0.0.1:${server.localPort}/scroll")
+            })
+        }
+        compose.waitUntil(60_000) {
+            app.store.get().state.tabs.find { it.content.url == "http://127.0.0.1:${server.localPort}/scroll" }
+                ?.also { fixtureId = it.id }?.content?.title == "Scroll 0"
+        }
+        val rendered = java.util.concurrent.atomic.AtomicBoolean()
+        scenario.onActivity { activity ->
+            val view = activity.window.decorView.allViews.first { it is EngineView } as EngineView
+            view.captureThumbnail { bitmap ->
+                if (bitmap != null) {
+                    File(app.cacheDir, "scroll-renderer.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    bitmap.recycle()
+                    rendered.set(true)
+                }
+            }
+        }
+        compose.waitUntil(20_000) { rendered.get() }
     }
 
     @After fun restore(): Unit = runBlocking {
@@ -102,7 +136,7 @@ class ScrollGestureDeviceTest {
             }
             PreferenceManager.getDefaultSharedPreferences(app).edit()
                 .putBoolean(app.getString(R.string.pref_key_show_onboarding), onboarding).commit()
-        } finally { server.close(); executor.shutdownNow() }
+        } finally { server.close(); executor.shutdownNow(); gestures.shutdownNow() }
     }
 
     @Test fun verticalDragsAndFlingsMoveContentAtBothToolbarPositionsWithoutReloading(): Unit = runBlocking {
@@ -131,6 +165,8 @@ class ScrollGestureDeviceTest {
                 results += "$position downward: $before -> ${scrollPosition()}"
                 compose.waitUntil(10_000) { (scrollPosition() ?: Int.MAX_VALUE) < before - 30 }
                 assertEquals("Scrolling within the page must not refresh it", beforeRequests, requests.get())
+                assertEquals("Dragging linked images must not open a context menu", 0, contextMenus.get())
+                assertEquals("Dragging linked images must not activate links", 0, linkClicks.get())
                 scenario.onActivity { engine!!.removeOnLayoutChangeListener(listener) }
                 assertEquals("Toolbar animation must keep renderer dimensions stable", 1, sizes.size)
                 val bitmap = instrumentation.uiAutomation.takeScreenshot()
@@ -138,6 +174,9 @@ class ScrollGestureDeviceTest {
                 bitmap.recycle()
             } finally {
                 results += "$position final position: ${scrollPosition()}"
+                val bitmap = instrumentation.uiAutomation.takeScreenshot()
+                File(app.cacheDir, "scroll-last.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
                 File(app.cacheDir, "scroll-gestures.txt").writeText(results.joinToString("\n"))
                 scenario.onActivity { engine?.removeOnLayoutChangeListener(listener) }
             }
@@ -214,12 +253,48 @@ class ScrollGestureDeviceTest {
             x = location[0] + view.width / 2
             top = location[1] + view.height / 4
             bottom = location[1] + view.height * 3 / 4
+            File(app.cacheDir, "scroll-input.txt").appendText("${android.os.SystemClock.elapsedRealtime()} up=$up bounds=${location.toList()} ${view.width}x${view.height} focused=${view.hasWindowFocus()} visible=${view.isShown}\n")
         }
         val start = if (up) bottom else top
         val end = if (up) top else bottom
-        instrumentation.uiAutomation.executeShellCommand("input swipe $x $start $x $end $duration").use {
-            ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        val gesture = gestures.submit {
+            val downTime = android.os.SystemClock.uptimeMillis()
+            val pointer = android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_FINGER
+            }
+            var previousEvent = downTime
+            var largestGap = 0L
+            fun inject(action: Int, y: Float) {
+                val now = android.os.SystemClock.uptimeMillis()
+                largestGap = maxOf(largestGap, now - previousEvent)
+                previousEvent = now
+                val coordinates = android.view.MotionEvent.PointerCoords().apply {
+                    this.x = x.toFloat()
+                    this.y = y
+                    pressure = if (action == android.view.MotionEvent.ACTION_UP) 0f else 1f
+                    size = 1f
+                }
+                val event = android.view.MotionEvent.obtain(downTime, now, action,
+                    1, arrayOf(pointer), arrayOf(coordinates), 0, 0, 1f, 1f, 0, 0,
+                    android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+                try { check(instrumentation.uiAutomation.injectInputEvent(event, false)) }
+                finally { event.recycle() }
+            }
+            inject(android.view.MotionEvent.ACTION_DOWN, start.toFloat())
+            while (android.os.SystemClock.uptimeMillis() - downTime < duration) {
+                android.os.SystemClock.sleep(16)
+                val fraction = ((android.os.SystemClock.uptimeMillis() - downTime).toFloat() / duration).coerceAtMost(1f)
+                inject(android.view.MotionEvent.ACTION_MOVE, start + (end - start) * fraction)
+            }
+            inject(android.view.MotionEvent.ACTION_UP, end.toFloat())
+            File(app.cacheDir, "scroll-input.txt").appendText("largest event gap=$largestGap ms\n")
+            check(largestGap < android.view.ViewConfiguration.getLongPressTimeout()) {
+                "Input injection stalled for $largestGap ms; this is not a valid drag"
+            }
         }
+        compose.waitUntil(10_000) { gesture.isDone }
+        gesture.get()
     }
 
     private fun awaitScrollSettled(): Int {
@@ -229,7 +304,7 @@ class ScrollGestureDeviceTest {
             val current = scrollPosition()
             val now = android.os.SystemClock.elapsedRealtime()
             if (current != last) { last = current; changedAt = now }
-            current != null && now - changedAt >= 300
+            current != null && now - changedAt >= 1_000
         }
         return last!!
     }

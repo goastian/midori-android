@@ -107,7 +107,7 @@ internal fun launchFilePicker(
 
     onCaptureUri(null)
     return try {
-        launch(MimeType.Wildcard.buildIntent(context, request).setAction(Intent.ACTION_OPEN_DOCUMENT))
+        launch(MimeType.Wildcard.buildIntent(context, request).setAction(Intent.ACTION_GET_CONTENT))
         true
     } catch (e: ActivityNotFoundException) {
         Log.w("FilePicker", "Document selection activity unavailable", e)
@@ -127,7 +127,11 @@ internal fun filePickerResultUris(
 ): Array<Uri> {
     if (resultCode != RESULT_OK) return emptyArray()
     val uris = data?.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } }
-        ?: listOfNotNull(data?.data ?: captureUri)
+        ?.filterNotNull()?.takeIf { it.isNotEmpty() }
+        ?: listOfNotNull(data?.data
+            ?: data?.getParcelableExtraCompat(MediaStore.EXTRA_OUTPUT, Uri::class.java)
+            ?: data?.getParcelableExtraCompat(Intent.EXTRA_STREAM, Uri::class.java)
+            ?: captureUri)
     return uris.filterNotNull().distinct().filter { uri ->
         !uri.isUnderPrivateAppDirectory(context) && (uri != captureUri || hasCapturedData(context, uri))
     }.let { if (multiple) it else it.take(1) }.toTypedArray()

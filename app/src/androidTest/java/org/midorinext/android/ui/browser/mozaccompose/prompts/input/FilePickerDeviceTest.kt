@@ -20,7 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,6 +33,13 @@ import java.io.File
 
 class FilePickerDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @org.junit.Before fun configureAccessibility() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+    }
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val deniedContext get() = object : ContextWrapper(context) {
         override fun checkPermission(permission: String, pid: Int, uid: Int) = PackageManager.PERMISSION_DENIED
@@ -54,7 +61,7 @@ class FilePickerDeviceTest {
         compose.waitForIdle()
         compose.runOnIdle {
             assertTrue(registry.permissions.isEmpty())
-            assertEquals(Intent.ACTION_GET_CONTENT, registry.intents.single().action)
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, registry.intents.single().action)
             registry.dispatchResult(registry.code, Activity.RESULT_CANCELED, null)
         }
         compose.waitForIdle()
@@ -96,7 +103,7 @@ class FilePickerDeviceTest {
         }
         compose.waitForIdle()
         compose.runOnIdle {
-            assertEquals(Intent.ACTION_GET_CONTENT, registry.intents.single().action)
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, registry.intents.single().action)
             assertEquals(1, registry.permissions.size)
         }
     }
@@ -127,7 +134,7 @@ class FilePickerDeviceTest {
     fun fileFiltersAcceptExtensionsAndKeepCloudProvidersAvailable() {
         val intent = MimeType.Wildcard.buildIntent(context, request(arrayOf(".PDF", " image/jpeg ", "pdf"), multiple = true))
         assertTrue(MimeType.Wildcard.permission.isEmpty())
-        assertEquals(Intent.ACTION_GET_CONTENT, intent.action)
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
         assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
         assertTrue(intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
         assertFalse(intent.hasExtra(Intent.EXTRA_LOCAL_ONLY))
@@ -165,6 +172,16 @@ class FilePickerDeviceTest {
     }
 
     @Test
+    fun galleryResultExtrasAreAcceptedOnlyAfterSuccessfulSelection() {
+        val uri = Uri.parse("content://fixture/gallery/selected.jpg")
+        for (extra in listOf(android.provider.MediaStore.EXTRA_OUTPUT, Intent.EXTRA_STREAM)) {
+            val data = Intent().putExtra(extra, uri)
+            assertArrayEquals(arrayOf(uri), filePickerResultUris(context, Activity.RESULT_OK, data, null, false))
+            assertTrue(filePickerResultUris(context, Activity.RESULT_CANCELED, data, null, false).isEmpty())
+        }
+    }
+
+    @Test
     fun unavailableOrRestrictedChooserFallsBackToDocumentsAndReportsTotalFailure() {
         for (failure in listOf(ActivityNotFoundException(), SecurityException())) {
             val actions = mutableListOf<String?>()
@@ -173,7 +190,7 @@ class FilePickerDeviceTest {
                 actions += intent.action
                 if (actions.size == 1) throw failure
             })
-            assertEquals(listOf(Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT), actions)
+            assertEquals(listOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT), actions)
             assertNull(capture)
         }
         assertFalse(launchFilePicker(deniedContext, request(), {}) { throw ActivityNotFoundException() })
@@ -196,7 +213,8 @@ class FilePickerDeviceTest {
         var pickerPackage: String? = null
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             val root = instrumentation.uiAutomation.rootInActiveWindow
-            pickerPackage = root?.packageName?.toString()
+            pickerPackage = root?.packageName?.toString() ?: instrumentation.uiAutomation.windows
+                .firstOrNull { it.isActive || it.isFocused }?.root?.packageName?.toString()
             if (pickerPackage?.contains("documentsui") == true) break
             android.os.SystemClock.sleep(100)
         }

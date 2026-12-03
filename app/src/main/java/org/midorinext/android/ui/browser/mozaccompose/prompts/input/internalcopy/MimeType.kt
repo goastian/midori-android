@@ -80,7 +80,7 @@ sealed class MimeType(
         override fun shouldCapture(mimeTypes: Array<out String>, capture: PromptRequest.File.FacingMode) = false
 
         override fun buildIntent(context: Context, request: PromptRequest.File) =
-            Intent(Intent.ACTION_GET_CONTENT).apply {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 type = "*/*"
                 addCategory(Intent.CATEGORY_OPENABLE)
                 if (request.mimeTypes.isNotEmpty()) {
@@ -95,7 +95,8 @@ sealed class MimeType(
                         }
                         .distinct()
                         .toTypedArray()
-                    putExtra(Intent.EXTRA_MIME_TYPES, types)
+                    type = types.singleOrNull() ?: "*/*"
+                    if (types.size > 1 && "*/*" !in types) putExtra(Intent.EXTRA_MIME_TYPES, types)
                 }
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, request.isMultipleFilesSelection)
             }
