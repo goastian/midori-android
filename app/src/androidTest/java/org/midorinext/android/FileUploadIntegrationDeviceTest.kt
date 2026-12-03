@@ -219,7 +219,9 @@ class FileUploadIntegrationDeviceTest {
 
     @Test fun multipleDocumentsReachGeckoWithTheirActualBytes() {
         openPicker(multiple = true)
-        openDownloads()
+        showDocumentList()
+        if (findNode { it.text?.toString() == "$prefix.png" } == null ||
+            findNode { it.text?.toString() == "$prefix.txt" } == null) openDownloads()
         waitUntil(20_000) {
             findNode { it.text?.toString() == "$prefix.png" } != null &&
                 findNode { it.text?.toString() == "$prefix.txt" } != null
@@ -321,8 +323,9 @@ class FileUploadIntegrationDeviceTest {
     }
 
     private fun openDownloads() {
-        tapNode { it.contentDescription?.toString() in listOf("Show roots", "Mostrar raíces", "Open navigation drawer") }
-        tapNode { it.viewIdResourceName == "android:id/title" &&
+        val roots = awaitNode { it.contentDescription?.toString() in listOf("Show roots", "Mostrar raíces", "Open navigation drawer") }
+        if (!roots.performAction(AccessibilityNodeInfo.ACTION_CLICK)) tap(roots)
+        tapNode { it.viewIdResourceName?.endsWith(":id/title") == true &&
             it.text?.toString() in listOf("Downloads", "Descargas") }
         waitUntil(5_000) { findNode { it.viewIdResourceName?.endsWith(":id/roots_list") == true } == null }
         showDocumentList()
