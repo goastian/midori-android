@@ -38,6 +38,9 @@ class AdblockBurstDeviceTest {
         val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val executor = Executors.newFixedThreadPool(8)
         var tabId = ""
+        var slowUiTabId = ""
+        val uiStartedAt = java.util.concurrent.atomic.AtomicLong()
+        val uiFinishedAt = java.util.concurrent.atomic.AtomicLong()
         executor.submit {
             while (!server.isClosed) {
                 try {
@@ -48,7 +51,25 @@ class AdblockBurstDeviceTest {
                             val reader = it.getInputStream().bufferedReader()
                             val path = reader.readLine().split(' ')[1]
                             while (!reader.readLine().isNullOrEmpty()) { }
-                            val body = if (path.startsWith("/frame")) "<!doctype html><p>Frame</p>" else """<!doctype html>
+                            if (path.startsWith("/warm-ui")) {
+                                val started = java.util.concurrent.CountDownLatch(1)
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    uiStartedAt.set(System.currentTimeMillis())
+                                    started.countDown()
+                                    android.os.SystemClock.sleep(2_200)
+                                    uiFinishedAt.set(System.currentTimeMillis())
+                                }
+                                check(started.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                            }
+                            val body = if (path.startsWith("/slow-ui")) """<!doctype html><main>Article</main><script>
+                                fetch('/warm-ui').then(() => {
+                                  const requestedAt=Date.now();
+                                  return fetch('/allowed-after-ui').then(response=>({allowed:response.ok,requestedAt}),
+                                    ()=>({allowed:false,requestedAt}));
+                                }).then(result=>document.title=JSON.stringify(result));
+                                </script>""".trimIndent()
+                            else if (path.startsWith("/warm-ui") || path.startsWith("/allowed-after-ui")) "{}"
+                            else if (path.startsWith("/frame")) "<!doctype html><p>Frame</p>" else """<!doctype html>
                                 <div class="generic-midori-ad">Banner</div><main id="story">Article</main>
                                 <script>
                                 const fragment = document.createDocumentFragment();
@@ -120,7 +141,22 @@ class AdblockBurstDeviceTest {
                 Log.i("AdblockBurst", metrics)
                 instrumentation.sendStatus(2, android.os.Bundle().apply { putString("adblock_metric", metrics) })
             }
+            instrumentation.runOnMainSync {
+                slowUiTabId = app.tabsUseCases.get().addTab("http://127.0.0.1:${server.localPort}/slow-ui", selectTab = true)
+            }
+            val slowUiState = withTimeout(30_000) {
+                store.flow().first { it.tabs.find { tab -> tab.id == slowUiTabId }?.content?.title?.startsWith('{') == true }
+            }
+            val slowUi = JSONObject(slowUiState.tabs.first { it.id == slowUiTabId }.content.title)
+            assertTrue("A busy UI must not cancel a legitimate script dependency: $slowUi", slowUi.getBoolean("allowed"))
+            assertTrue(uiFinishedAt.get() - uiStartedAt.get() >= 2_100)
+            assertTrue("The request was made while the UI was blocked: $slowUi",
+                slowUi.getLong("requestedAt") in uiStartedAt.get() until uiFinishedAt.get())
+            instrumentation.sendStatus(2, android.os.Bundle().apply {
+                putString("adblock_ui_stall", "$slowUi started=${uiStartedAt.get()} finished=${uiFinishedAt.get()}")
+            })
         } finally {
+            if (slowUiTabId.isNotEmpty()) store.dispatch(TabListAction.RemoveTabsAction(listOf(slowUiTabId)))
             if (tabId.isNotEmpty()) store.dispatch(TabListAction.RemoveTabsAction(listOf(tabId)))
             if (selected != null) store.dispatch(TabListAction.SelectTabAction(selected))
             server.close(); executor.shutdownNow()
