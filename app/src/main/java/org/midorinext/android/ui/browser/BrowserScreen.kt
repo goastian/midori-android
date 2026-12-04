@@ -113,6 +113,7 @@ fun BrowserScreen(
     readerViewFeature?.let { ComposeFeatureWrapper(it) }
 
     var engineViewHolder: EngineView? by remember { mutableStateOf(null) }
+    val contextMenuGestureState = remember(selectedTabSnapshot?.id) { ContextMenuGestureState() }
     var pageSummary by remember { mutableStateOf<String?>(null) }
     var showBlockerDialog by remember { mutableStateOf(false) }
     var showLitePanel by rememberSaveable { mutableStateOf(false) }
@@ -373,7 +374,7 @@ fun BrowserScreen(
             lock = { viewModel.showFindInPage || nativeHome || privateHome || blankPage }
         ) { modifier ->
             if (nativeHome) {
-                if (nativeHomeReady) GlobalFeatures(appViewModel, viewModel, onManageLogins = { navigateTo(NavDestination.SavedPasswords) })
+                if (nativeHomeReady) GlobalFeatures(appViewModel, viewModel, contextMenuGestureState, onManageLogins = { navigateTo(NavDestination.SavedPasswords) })
                 val canGoBack by viewModel.canGoBackInPage.collectAsStateWithLifecycle()
                 BackHandler(enabled = canGoBack && !viewModel.toolbarState.hasFocus) {
                     viewModel.sessionUseCases.goBack()
@@ -406,7 +407,7 @@ fun BrowserScreen(
                 )
                 else Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).testTag("native_blank_home"))
             } else {
-                GlobalFeatures(appViewModel, viewModel, onManageLogins = { navigateTo(NavDestination.SavedPasswords) })
+                GlobalFeatures(appViewModel, viewModel, contextMenuGestureState, onManageLogins = { navigateTo(NavDestination.SavedPasswords) })
 
                 PullToRefreshBox(
                     onRefresh = { viewModel.reloadUrl() },
@@ -423,7 +424,8 @@ fun BrowserScreen(
                 ) {
                     EngineView(
                         engine = viewModel.engine,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        contextMenuGestureState = contextMenuGestureState,
                     ) { engineView ->
                         engineViewHolder = engineView
                         EngineViewFeatures(engineView, viewModel)

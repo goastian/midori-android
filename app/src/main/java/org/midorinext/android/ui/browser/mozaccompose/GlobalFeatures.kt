@@ -30,6 +30,7 @@ import mozilla.components.feature.downloads.R as mozacR
 fun GlobalFeatures(
     appViewModel: MidoriApplicationViewModel = hiltViewModel(),
     viewModel: BrowserScreenViewModel = hiltViewModel(),
+    contextMenuGestureState: ContextMenuGestureState,
     onManageLogins: (() -> Unit)? = null,
 ) {
     MediaFullscreenFeature(engine = viewModel.engine, store = viewModel.store)
@@ -51,6 +52,7 @@ fun GlobalFeatures(
         client = viewModel.client,
         tabsUseCases = viewModel.tabsUseCases,
         contextMenuUseCases = viewModel.contextMenuUseCases,
+        gestureState = contextMenuGestureState,
         showSnackbar = { message, action, dismiss, duration ->
             appViewModel.showSnackbar(message, action, dismiss, duration)
         }

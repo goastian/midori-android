@@ -17,10 +17,19 @@ import org.mozilla.geckoview.GeckoView
 fun EngineView(
     engine: Engine,
     modifier: Modifier = Modifier,
+    contextMenuGestureState: ContextMenuGestureState? = null,
     features: @Composable BoxScope.(EngineView) -> Unit = {},
 ) {
     var engineView: EngineView? by remember { mutableStateOf(null) }
     val latestFeatures by rememberUpdatedState(features)
+    DisposableEffect(engineView, contextMenuGestureState) {
+        val geckoView = engineView?.asView()?.let(::findGeckoView)
+        geckoView?.setOnTouchListener(contextMenuGestureState?.let(::ContextMenuTouchListener))
+        onDispose {
+            geckoView?.setOnTouchListener(null)
+            if (geckoView != null) contextMenuGestureState?.cancel()
+        }
+    }
 
     // GeckoView must receive the exact bounds allocated by Compose. Keeping this explicit avoids
     // a content-sized AndroidView when its caller provides only parent-data (for example weight).

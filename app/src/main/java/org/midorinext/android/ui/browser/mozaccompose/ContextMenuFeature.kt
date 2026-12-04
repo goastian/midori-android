@@ -10,9 +10,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import org.midorinext.android.ui.MidoriApplicationViewModel
-import org.midorinext.android.ui.widgets.Dropdown
-import org.midorinext.android.ui.widgets.DropdownItem
-import mozilla.components.browser.state.selector.findTabOrCustomTabOrSelectedTab
+import org.midorinext.android.ui.browser.menu.ContextMenuSheet
 import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.fetch.Client
@@ -29,6 +27,7 @@ fun ContextMenuFeature(
     client: Client,
     tabsUseCases: TabsUseCases,
     contextMenuUseCases: ContextMenuUseCases,
+    gestureState: ContextMenuGestureState,
     showSnackbar: (String, MidoriApplicationViewModel.SnackbarAction?, Boolean, SnackbarDuration) -> Unit
 ) {
     val context = LocalContext.current
@@ -109,34 +108,36 @@ fun ContextMenuFeature(
             downloadsLocation = { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path }
         )
     }
-    val tab by store.observeAsComposableState { state -> state.findTabOrCustomTabOrSelectedTab() }
-    val hitResult by store.observeAsComposableState { state -> state.selectedTab?.content?.hitResult }
-    val validCandidates: List<ContextMenuCandidate> by remember(tab, hitResult) { mutableStateOf(
-        tab?.let { session ->
-            hitResult?.let { hit ->
-                candidates.filter { candidate -> candidate.showFor(session, hit) }
-            }
-        } ?: listOf()
-    )}
+    val tab by store.observeAsComposableState { state -> state.selectedTab }
+    val session = tab ?: return
+    val hit = session.content.hitResult ?: return
+    val validCandidates = remember(session, hit, candidates) {
+        candidates.filter { candidate -> candidate.showFor(session, hit) }
+    }
 
-    tab?.let { session ->
-        hitResult?.let { hit ->
-            if (validCandidates.isNotEmpty()) {
-                LocalHapticFeedback.current.performHapticFeedback(HapticFeedbackType.LongPress)
-                Dropdown(
-                    expanded = validCandidates.isNotEmpty(),
-                    onDismissRequest = { contextMenuUseCases.consumeHitResult(session.id) },
-                ) {
-                    validCandidates.forEach { candidate ->
-                        DropdownItem(text = candidate.label, onClick = {
-                            candidate.action.invoke(session, hit)
-                            contextMenuUseCases.consumeHitResult(session.id)
-                        })
-                    }
-                }
-            } else {
-                contextMenuUseCases.consumeHitResult(session.id)
+    LaunchedEffect(session.id, hit, validCandidates.isEmpty(), gestureState.suppressed) {
+        gestureState.onContextMenuRequested()
+        if (validCandidates.isEmpty() || gestureState.suppressed) {
+            contextMenuUseCases.consumeHitResult(session.id)
+        }
+    }
+
+    // Keep the engine's touch stream intact until a held finger either drags or lifts.
+    if (validCandidates.isNotEmpty() && !gestureState.pressed && !gestureState.suppressed) {
+        key(session.id, hit) {
+            val hapticFeedback = LocalHapticFeedback.current
+            LaunchedEffect(Unit) {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
             }
+            ContextMenuSheet(
+                hit = hit,
+                candidates = validCandidates,
+                onDismissRequest = { contextMenuUseCases.consumeHitResult(session.id) },
+                onCandidateSelected = { candidate ->
+                    contextMenuUseCases.consumeHitResult(session.id)
+                    candidate.action.invoke(session, hit)
+                },
+            )
         }
     }
 }

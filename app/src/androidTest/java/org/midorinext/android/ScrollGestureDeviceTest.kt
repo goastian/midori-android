@@ -245,7 +245,61 @@ class ScrollGestureDeviceTest {
         }
     }
 
-    private fun swipe(up: Boolean, duration: Int) {
+    @Test fun heldFingerCanContinueScrollingWithoutOpeningContextMenu(): Unit = runBlocking {
+        val results = mutableListOf<String>()
+        try {
+            for (position in listOf(ToolbarPosition.TOP, ToolbarPosition.BOTTOM)) {
+                app.appPreferencesRepository.get().updateToolbarPosition(position)
+                compose.waitForIdle()
+                swipe(up = true, duration = 700)
+                val before = awaitScrollSettled()
+                val beforeRequests = requests.get()
+                swipe(up = true, duration = 900, holdBefore = 800)
+                val after = awaitScrollSettled()
+                results += "$position held drag: $before -> $after; hit=${app.store.get().state.selectedTabId?.let { id -> app.store.get().state.tabs.find { it.id == id }?.content?.hitResult }}"
+                assertTrue("Holding then dragging must scroll: $before -> $after", after > before + 30)
+                compose.onNodeWithTag("context_menu_sheet").assertDoesNotExist()
+                assertNull(app.store.get().state.tabs.find { it.id == fixtureId }?.content?.hitResult)
+                val pausedBefore = awaitScrollSettled()
+                swipe(up = false, duration = 900, pauseDuring = 800)
+                val pausedAfter = awaitScrollSettled()
+                results += "$position paused drag: $pausedBefore -> $pausedAfter"
+                assertTrue("Pausing a drag must allow it to continue", pausedAfter < pausedBefore - 30)
+                assertEquals(beforeRequests, requests.get())
+                assertEquals(0, linkClicks.get())
+            }
+        } finally {
+            File(app.cacheDir, "context-menu-gestures.txt").writeText(results.joinToString("\n"))
+        }
+    }
+
+    @Test fun longPressOpensBottomSheetAndCopyLinkKeepsThePageSelected() {
+        swipe(up = true, duration = 0, holdBefore = 800)
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("context_menu_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("context_menu_sheet").assertIsDisplayed()
+        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        File(app.cacheDir, "context-menu-image.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bitmap.recycle()
+        compose.onNodeWithTag("context_menu_copy_link").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("context_menu_sheet").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(fixtureId, app.store.get().state.selectedTabId)
+        compose.waitUntil(5_000) {
+            app.store.get().state.tabs.find { it.id == fixtureId }?.content?.hitResult == null
+        }
+        instrumentation.runOnMainSync {
+            val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+            assertEquals("http://127.0.0.1:${server.localPort}/clicked", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        }
+        assertEquals(0, linkClicks.get())
+    }
+
+    private fun swipe(up: Boolean, duration: Int, holdBefore: Long = 0, pauseDuring: Long = 0) {
         var x = 0; var top = 0; var bottom = 0
         scenario.onActivity { activity ->
             val view = activity.window.decorView.allViews.first { it is EngineView }
@@ -256,7 +310,7 @@ class ScrollGestureDeviceTest {
             File(app.cacheDir, "scroll-input.txt").appendText("${android.os.SystemClock.elapsedRealtime()} up=$up bounds=${location.toList()} ${view.width}x${view.height} focused=${view.hasWindowFocus()} visible=${view.isShown}\n")
         }
         val start = if (up) bottom else top
-        val end = if (up) top else bottom
+        val end = if (duration == 0) start else if (up) top else bottom
         val gesture = gestures.submit {
             val downTime = android.os.SystemClock.uptimeMillis()
             val pointer = android.view.MotionEvent.PointerProperties().apply {
@@ -282,10 +336,20 @@ class ScrollGestureDeviceTest {
                 finally { event.recycle() }
             }
             inject(android.view.MotionEvent.ACTION_DOWN, start.toFloat())
-            while (android.os.SystemClock.uptimeMillis() - downTime < duration) {
+            android.os.SystemClock.sleep(holdBefore)
+            previousEvent = android.os.SystemClock.uptimeMillis()
+            val moveStart = previousEvent
+            var paused = false
+            while (android.os.SystemClock.uptimeMillis() - moveStart - (if (paused) pauseDuring else 0) < duration) {
                 android.os.SystemClock.sleep(16)
-                val fraction = ((android.os.SystemClock.uptimeMillis() - downTime).toFloat() / duration).coerceAtMost(1f)
+                val elapsed = android.os.SystemClock.uptimeMillis() - moveStart - (if (paused) pauseDuring else 0)
+                val fraction = (elapsed.toFloat() / duration).coerceAtMost(1f)
                 inject(android.view.MotionEvent.ACTION_MOVE, start + (end - start) * fraction)
+                if (!paused && fraction >= .5f && pauseDuring > 0) {
+                    android.os.SystemClock.sleep(pauseDuring)
+                    previousEvent = android.os.SystemClock.uptimeMillis()
+                    paused = true
+                }
             }
             inject(android.view.MotionEvent.ACTION_UP, end.toFloat())
             File(app.cacheDir, "scroll-input.txt").appendText("largest event gap=$largestGap ms\n")

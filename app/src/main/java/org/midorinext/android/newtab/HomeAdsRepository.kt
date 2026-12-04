@@ -198,6 +198,11 @@ class HomeAdsRepository @Inject constructor(
                 val url = "$origin/api/v1/ads$path" + if (suffix.isEmpty()) "" else "?$suffix"
                 val headers = MutableHeaders().apply {
                     append("Accept", "application/json")
+                    append("X-Ads-Contract-Version", "ads-events.v1")
+                    append("X-Ads-Source", "midori_android")
+                    append("X-Ads-Client-Version", BuildConfig.VERSION_NAME.takeIf {
+                        Regex("[a-zA-Z0-9._-]{1,80}").matches(it)
+                    } ?: "unknown")
                     if (body != null) append("Content-Type", "application/json")
                     extraHeaders.forEach { (name, value) -> append(name, value) }
                 }
