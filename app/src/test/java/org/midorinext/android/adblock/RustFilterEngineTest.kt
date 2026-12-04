@@ -4,9 +4,47 @@ import java.io.File
 import java.util.concurrent.Executors
 import org.junit.Assert.*
 import org.junit.Test
+import org.json.JSONObject
 
 class RustFilterEngineTest {
     private val resources get() = File("src/main/assets/adblock/redirect-resources.json").readText()
+
+    @Test
+    fun nativeBatchesPreserveRequestOrderExceptionsCspAndRewrittenUrls() {
+        val filters = "||ads.example^${'$'}script\n@@||reader.example^${'$'}document\n" +
+            "||news.example^${'$'}csp=img-src 'none'\n||news.example^${'$'}removeparam=campaign"
+        RustFilterEngine.compile(listOf(filters)).use { original ->
+            RustFilterEngine.restore(original.serialize()).use { restored ->
+                val cases = listOf(
+                    listOf("https://ads.example/a.js", "https://news.example/", "script"),
+                    listOf("https://ads.example/a.js", "https://reader.example/", "script"),
+                    listOf("https://news.example/story", "https://news.example/", "document"),
+                    listOf("https://news.example/story?campaign=ads&id=1", "https://news.example/", "xmlhttprequest"),
+                    listOf("https://ads.example/photo.jpg", "https://news.example/", "image"),
+                )
+                val inputs = List(32) { index ->
+                    val (url, source, type) = cases[index % cases.size]
+                    JSONObject().put("url", url).put("source", source).put("document", source)
+                        .put("type", type).put("method", "GET")
+                }
+                for (engine in listOf(original, restored)) {
+                    val responses = engine.queryBatch(inputs)
+                    assertTrue(responses[0].getBoolean("cancel"))
+                    assertFalse(responses[1].getBoolean("cancel"))
+                    assertEquals("img-src 'none'", responses[2].getString("csp"))
+                    assertEquals("https://news.example/story?id=1", responses[3].getString("redirectUrl"))
+                    assertFalse(responses[4].getBoolean("cancel"))
+                    for ((index, input) in inputs.withIndex()) {
+                        val single = engine.query(input.getString("url"), input.getString("source"),
+                            input.getString("type"), input.getString("method"), input.getString("document"))
+                        assertEquals(single.toString(), responses[index].toString())
+                    }
+                    assertTrue(engine.queryBatch(emptyList()).isEmpty())
+                    assertThrows(IllegalArgumentException::class.java) { engine.queryBatch(inputs + inputs.first()) }
+                }
+            }
+        }
+    }
 
     @Test
     fun cspFiltersAndTheirExceptionsPreserveThePageRequest() {

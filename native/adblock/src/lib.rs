@@ -24,18 +24,31 @@ use std::{
 struct NativeEngine {
     network: Engine,
     documents: Engine,
+    document_exceptions: RwLock<HashMap<String, bool>>,
 }
 
 impl NativeEngine {
     fn document_exception(&self, url: &str) -> bool {
-        Request::new(url, url, "document", "GET")
+        if let Some(cached) = self.document_exceptions.read().unwrap().get(url) {
+            return *cached;
+        }
+        let excepted = Request::new(url, url, "document", "GET")
             .ok()
             .is_some_and(|request| {
                 self.documents
                     .check_network_request_subset(&request, false, true)
                     .exception
                     .is_some()
-            })
+            });
+        if url.len() > 16_384 {
+            return excepted;
+        }
+        let mut cache = self.document_exceptions.write().unwrap();
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        cache.insert(url.to_owned(), excepted);
+        excepted
     }
 
     fn serialize(&self) -> Vec<u8> {
@@ -120,6 +133,7 @@ fn build(
     Ok(NativeEngine {
         network: engine,
         documents: Engine::new_with_filter_set(documents),
+        document_exceptions: RwLock::default(),
     })
 }
 
@@ -146,11 +160,19 @@ fn restore(bytes: &[u8], resources: &str) -> Result<NativeEngine, String> {
     documents
         .deserialize(&bytes[split..])
         .map_err(|e| e.to_string())?;
-    Ok(NativeEngine { network, documents })
+    Ok(NativeEngine {
+        network,
+        documents,
+        document_exceptions: RwLock::default(),
+    })
 }
 
 fn query(engine: &NativeEngine, input: &str) -> Result<Value, String> {
     let input: Value = serde_json::from_str(input).map_err(|e| e.to_string())?;
+    query_input(engine, &input)
+}
+
+fn query_input(engine: &NativeEngine, input: &Value) -> Result<Value, String> {
     let field = |key| input[key].as_str().unwrap_or("");
     let request = match Request::new(
         field("url"),
@@ -180,6 +202,18 @@ fn query(engine: &NativeEngine, input: &str) -> Result<Value, String> {
         answer["csp"] = json!(csp);
     }
     Ok(answer)
+}
+
+fn query_batch(engine: &NativeEngine, input: &str) -> Result<Value, String> {
+    let input: Vec<Value> = serde_json::from_str(input).map_err(|e| e.to_string())?;
+    if input.len() > 32 {
+        return Err("Network batch exceeds 32 requests".into());
+    }
+    input
+        .iter()
+        .map(|request| query_input(engine, request))
+        .collect::<Result<Vec<_>, _>>()
+        .map(Value::Array)
 }
 
 fn guarded<T: Default>(env: &mut JNIEnv, run: impl FnOnce(&mut JNIEnv) -> Result<T, String>) -> T {
@@ -248,6 +282,22 @@ pub extern "system" fn Java_org_midorinext_android_adblock_RustAdblock_query(
     guarded(&mut env, |env| {
         let engine = get(id)?;
         let response = query(&engine, &string(env, &input)?)?.to_string();
+        env.new_string(response)
+            .map(|s| s.into_raw())
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_midorinext_android_adblock_RustAdblock_queryBatch(
+    mut env: JNIEnv,
+    _: JClass,
+    id: jlong,
+    input: JString,
+) -> jstring {
+    guarded(&mut env, |env| {
+        let engine = get(id)?;
+        let response = query_batch(&engine, &string(env, &input)?)?.to_string();
         env.new_string(response)
             .map(|s| s.into_raw())
             .map_err(|e| e.to_string())
@@ -405,6 +455,64 @@ pub extern "system" fn Java_org_midorinext_android_adblock_RustAdblock_countRule
 mod tests {
     use super::*;
 
+    #[test]
+    fn document_exceptions_keep_paths_frames_and_engine_generations_separate() {
+        let engine = compile(
+            &json!(["||ads.example^\n@@||reader.example/allowed^$document"]).to_string(),
+            "[]",
+        )
+        .unwrap();
+        let check = |candidate: &NativeEngine, source: &str, document: &str| {
+            query(
+                candidate,
+                &json!({"url":"https://ads.example/a.js","source":source,"document":document,
+                "type":"script","method":"GET"})
+                .to_string(),
+            )
+            .unwrap()["cancel"]
+                .as_bool()
+                .unwrap()
+        };
+        for _ in 0..2 {
+            assert!(!check(
+                &engine,
+                "https://frame.example/",
+                "https://reader.example/allowed"
+            ));
+            assert!(!check(
+                &engine,
+                "https://reader.example/allowed",
+                "https://other.example/"
+            ));
+            assert!(check(
+                &engine,
+                "https://frame.example/",
+                "https://reader.example/blocked"
+            ));
+        }
+        for index in 0..300 {
+            assert!(!engine.document_exception(&format!("https://other.example/{index}")));
+        }
+        assert!(engine.document_exceptions.read().unwrap().len() <= 128);
+        assert!(!check(
+            &engine,
+            "https://frame.example/",
+            "https://reader.example/allowed"
+        ));
+        let restored = restore(&engine.serialize(), "[]").unwrap();
+        assert!(!check(
+            &restored,
+            "https://frame.example/",
+            "https://reader.example/allowed"
+        ));
+        let replaced = compile(&json!(["||ads.example^"]).to_string(), "[]").unwrap();
+        assert!(check(
+            &replaced,
+            "https://frame.example/",
+            "https://reader.example/allowed"
+        ));
+    }
+
     fn check(lists: &[&str], url: &str, source: &str, kind: &str) -> Value {
         let engine = compile(&json!(lists).to_string(), "[]").unwrap();
         query(
@@ -421,7 +529,11 @@ mod tests {
         let first = directory.join("first.engine");
         let second = directory.join("second.engine");
         std::fs::write(&first, "||ads.example^$script\n! comment\n##.banner\n").unwrap();
-        std::fs::write(&second, "@@||reader.example^$document\n||tracker.example^\n").unwrap();
+        std::fs::write(
+            &second,
+            "@@||reader.example^$document\n||tracker.example^\n",
+        )
+        .unwrap();
         let paths = json!([first.to_str().unwrap(), second.to_str().unwrap()]).to_string();
         let engine = compile_files(&paths, "[]").unwrap();
         let saved = directory.join("engine.dat");
@@ -447,7 +559,13 @@ mod tests {
             );
             assert!(candidate.document_exception("https://reader.example/article"));
         }
-        assert!(compile_files(&json!([directory.join("missing").to_str().unwrap()]).to_string(), "[]").is_err());
+        assert!(
+            compile_files(
+                &json!([directory.join("missing").to_str().unwrap()]).to_string(),
+                "[]"
+            )
+            .is_err()
+        );
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

@@ -17,6 +17,7 @@ internal object RustAdblock {
     external fun liveEngineCount(): Long
     external fun release(handle: Long)
     external fun query(handle: Long, input: String): String
+    external fun queryBatch(handle: Long, input: String): String
     external fun cosmetics(handle: Long, input: String): String
     external fun serialize(handle: Long): ByteArray
     external fun serializeToFile(handle: Long, path: String)
@@ -55,6 +56,13 @@ internal class RustFilterEngine private constructor(private val handle: Long) : 
     fun cosmetics(url: String, classes: List<String> = emptyList(), ids: List<String> = emptyList()): JSONObject =
         JSONObject(RustAdblock.cosmetics(handle, JSONObject().put("url", url)
             .put("classes", JSONArray(classes)).put("ids", JSONArray(ids)).toString()))
+
+    fun queryBatch(requests: List<JSONObject>): List<JSONObject> {
+        require(requests.size <= 32)
+        val responses = JSONArray(RustAdblock.queryBatch(handle, JSONArray(requests).toString()))
+        check(responses.length() == requests.size)
+        return (0 until responses.length()).map(responses::getJSONObject)
+    }
 
     fun serialize(): ByteArray = RustAdblock.serialize(handle)
 

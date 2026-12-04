@@ -270,6 +270,16 @@ class NativeFilterSources @Inject constructor(
     }
 
     @Synchronized
+    internal fun networkDecisions(config: AdBlockConfiguration, level: BlockingLevel, requests: List<JSONObject>): List<JSONObject> {
+        val snapshot = engineSnapshot
+        if (snapshot != null && servesConfiguration(snapshot, config)) {
+            val engine = if (level == BlockingLevel.TRACKERS) snapshot.trackers else snapshot.all
+            if (engine != null) return engine.queryBatch(requests)
+        }
+        return requests.map { JSONObject().put("cancel", true).put("saturated", true) }
+    }
+
+    @Synchronized
     internal fun nativeCosmetics(config: AdBlockConfiguration, url: String, classes: List<String>, ids: List<String>): JSONObject? {
         val snapshot = engineSnapshot ?: return null
         if (snapshot.keys != activeRules(config).map { it.first }) return null

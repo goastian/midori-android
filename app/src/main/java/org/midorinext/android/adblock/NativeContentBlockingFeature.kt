@@ -89,15 +89,17 @@ class NativeContentBlockingFeature @Inject constructor(
                 val startedAt = android.os.SystemClock.elapsedRealtime()
                 val (responses, computeMs, dispatchMs) = withContext(Dispatchers.Default) {
                     val workerStartedAt = android.os.SystemClock.elapsedRealtime()
-                    val computed = current.map { request ->
-                        val wait = android.os.SystemClock.elapsedRealtime() - request.queuedAt
-                        val decision = if (wait >= 1_200L) {
+                    val queued = current.map { it to (android.os.SystemClock.elapsedRealtime() - it.queuedAt) }
+                    val active = queued.filter { it.second < 1_200L }
+                    val decisions = runCatching { networkBlocker.decisions(active.map { it.first.message }) }.getOrElse {
+                        if (it is CancellationException) throw it
+                        Log.w(TAG, "Could not calculate network decisions", it)
+                        active.map { JSONObject().put("cancel", true).put("saturated", true) }
+                    }
+                    var index = 0
+                    val computed = queued.map { (request, wait) ->
+                        val decision = if (wait < 1_200L) decisions[index++] else
                             JSONObject().put("cancel", true).put("saturated", true)
-                        } else runCatching { networkBlocker.decision(request.message) }.getOrElse {
-                            if (it is CancellationException) throw it
-                            Log.w(TAG, "Could not calculate network decision", it)
-                            JSONObject().put("cancel", true).put("saturated", true)
-                        }
                         NetworkResponse(request, decision, wait)
                     }
                     Triple(computed, android.os.SystemClock.elapsedRealtime() - workerStartedAt, workerStartedAt - startedAt)

@@ -19,48 +19,64 @@ function bridge(options = {}) {
     tabs: { onRemoved: event(), onUpdated: event(), get: async () => ({ url: 'https://news.example/' }), sendMessage: async () => {},
       insertCSS: options.insertCSS || (async () => {}), removeCSS: options.removeCSS || (async () => {}) },
   };
-  const context = vm.createContext({ browser, crypto: { randomUUID: () => 'test' }, URL,
+  const context = vm.createContext({ browser, crypto: { randomUUID: () => 'test' }, URL, performance,
     console: { warn: value => warnings.push(value) },
     setTimeout(fn) { timers.set(++timer, fn); return timer; }, clearTimeout(id) { timers.delete(id); },
     MidoriScriptlets: { update: options.update || (async () => {}) },
   });
   vm.runInContext(readFileSync(new URL('../../app/src/main/assets/adblock/content/network-blocking.js', import.meta.url), 'utf8'), context);
   if (options.initial !== false) port.onMessage.emit({ type: 'network_policy', level: 'TRACKERS_AND_ADS', revision: 1, siteLevels: {}, policyId: 1 });
-  return { port, messages, warnings, webRequest, browser,
+  const answered = new Set();
+  const requests = () => messages.flatMap(message => message.type === 'network_requests' ? message.requests :
+    message.type === 'network_request' ? [message] : []);
+  const reply = (batch, cancel) => {
+    for (const message of batch) answered.add(message.requestId);
+    port.onMessage.emit({ type: 'network_responses', responses: batch.map(message => ({ requestId: message.requestId, cancel })) });
+  };
+  return { port, messages, warnings, webRequest, browser, requests, reply,
+    async drain(cancel) {
+      for (let iteration = 0; iteration < 64; iteration++) {
+        await flush();
+        const batch = requests().filter(message => !answered.has(message.requestId));
+        if (!batch.length) return;
+        reply(batch, cancel);
+      }
+      assert.fail('Native requests did not drain');
+    },
     expire() { const pending = [...timers.values()]; timers.clear(); pending.forEach(fn => fn()); } };
 }
 
-const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+const flush = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 const request = (bridge, id) => bridge.webRequest.onBeforeRequest.emit({
   requestId: String(id), tabId: 1, type: 'script', url: `https://ads.example/${id}.js`,
   frameAncestors: [{ frameId: 0, url: 'https://news.example/' }], incognito: false,
 });
 
-test('a stalled native decision cannot grow the pending bridge past 128; overflow is cancelled', async () => {
+test('a stalled native decision bounds active and queued requests; overflow is cancelled', async () => {
   const b = bridge();
   await flush();
   const pending = Array.from({ length: 1000 }, (_, id) => request(b, id));
   await flush();
-  const sent = b.messages.filter(message => message.type === 'network_request');
-  assert.equal(sent.length, 128);
-  for (let i = 128; i < pending.length; i++) assert.equal((await pending[i]).cancel, true);
-  for (const message of sent) b.port.onMessage.emit({ type: 'network_response', requestId: message.requestId, cancel: true });
+  assert.equal(b.requests().length, 32);
+  for (let i = 544; i < pending.length; i++) assert.equal((await pending[i]).cancel, true);
+  await b.drain(true);
   assert.ok((await Promise.all(pending)).every(value => value.cancel));
-  assert.equal(b.warnings.length, 7);
+  assert.equal(b.requests().length, 544);
+  assert.ok(b.messages.filter(message => message.type === 'network_requests').every(message => message.requests.length <= 32));
+  assert.equal(b.warnings.length, 4);
 });
 
 test('temporary saturation is not cached; normal protection resumes once work drains', async () => {
   const b = bridge();
   await flush();
-  const pending = Array.from({ length: 128 }, (_, id) => request(b, id));
+  const pending = Array.from({ length: 544 }, (_, id) => request(b, id));
   await flush();
   assert.equal((await request(b, 999)).cancel, true);
-  const sent = b.messages.filter(message => message.type === 'network_request');
-  for (const message of sent) b.port.onMessage.emit({ type: 'network_response', requestId: message.requestId, cancel: false });
+  await b.drain(false);
   await Promise.all(pending);
   const next = request(b, 999);
   await flush();
-  const last = b.messages.filter(message => message.type === 'network_request').at(-1);
+  const last = b.requests().at(-1);
   assert.equal(last.url, 'https://ads.example/999.js');
   b.port.onMessage.emit({ type: 'network_response', requestId: last.requestId, cancel: false });
   assert.equal((await next).cancel, undefined);
@@ -72,7 +88,7 @@ test('global OFF honors a blocking site override and other sites bypass native w
   await flush();
   const pending = request(b, 1);
   await flush();
-  const sent = b.messages.filter(message => message.type === 'network_request');
+  const sent = b.requests();
   assert.equal(sent.length, 1);
   b.port.onMessage.emit({ type: 'network_response', requestId: sent[0].requestId, cancel: true });
   assert.equal((await pending).cancel, true);
@@ -84,7 +100,7 @@ test('a first navigation waits for its policy and cannot pass an unavailable blo
   const b = bridge({ initial: false });
   const pending = b.webRequest.onBeforeRequest.emit({ tabId: 1, type: 'main_frame', url: 'https://news.example/' });
   await flush();
-  assert.equal(b.messages.filter(message => message.type === 'network_request').length, 0);
+  assert.equal(b.requests().length, 0);
   b.expire(); await flush();
   b.expire(); await flush();
   assert.equal((await pending).cancel, true);
@@ -100,7 +116,7 @@ test('a native timeout cancels without caching and recovers on the next request'
   assert.equal((await pending).cancel, true);
   const next = request(b, 1);
   await flush();
-  const sent = b.messages.filter(message => message.type === 'network_request');
+  const sent = b.requests();
   assert.equal(sent.length, 2);
   b.port.onMessage.emit({ type: 'network_response', requestId: sent[1].requestId, cancel: false });
   assert.equal((await next).cancel, undefined);
@@ -120,7 +136,7 @@ test('an explicit OFF during a pending decision releases that request', async ()
   await flush();
   const pending = request(b, 1);
   await flush();
-  const message = b.messages.filter(message => message.type === 'network_request').at(-1);
+  const message = b.requests().at(-1);
   b.port.onMessage.emit({ type: 'network_policy', level: 'OFF', revision: 2, siteLevels: {}, policyId: 2 });
   b.port.onMessage.emit({ type: 'network_response', requestId: message.requestId, cancel: true });
   assert.equal((await pending).cancel, undefined);
@@ -177,6 +193,7 @@ test('a cosmetic burst coalesces behind an outstanding CSS operation and applies
 
 function cosmeticDocument(count) {
   const nodes = Array.from({ length: count }, () => ({ nodeType: 1, values: new Map(),
+    textContent: 'sponsored',
     matches: selector => selector === '.ad',
     getAttribute(name) { return this.values.get(name) ?? null; },
     setAttribute(name, value) { this.values.set(name, value); }, removeAttribute(name) { this.values.delete(name); },
@@ -199,7 +216,8 @@ function cosmeticDocument(count) {
   return { nodes, instance, step, visited: () => visited, pending: () => timers.size };
 }
 
-const hideRule = JSON.stringify({ selector: [{ type: 'css-selector', arg: '.ad' }] });
+const hideRule = JSON.stringify({ selector: [{ type: 'css-selector', arg: '.ad' },
+  { type: 'has-text', arg: 'sponsored' }] });
 
 test('one large procedural rule yields inside selection and respects the 5000-node cap', () => {
   const fixture = cosmeticDocument(100000);
@@ -226,15 +244,19 @@ test('disabling a policy midway through a rule restores every mark and cancels p
 
 function placementDocument(count) {
   const nodes = Array.from({ length: count }, () => ({ nodeType: 1, isConnected: true, classList: ['old'], id: '' }));
-  const messages = [], timers = new Map();
+  const messages = [], timers = new Map(), walkedRoots = [];
   let timer = 0, visits = 0, observer;
   const port = { onMessage: event(), onDisconnect: event(), postMessage(message) { messages.push(message); } };
   const style = { nodeType: 1, isConnected: false, textContent: '', remove() { this.isConnected = false; } };
   const document = {
     createElement: () => style, head: { append(node) { node.isConnected = true; } },
     createTreeWalker(root) {
+      walkedRoots.push(root);
       let index = 0;
-      const selected = root === document ? nodes : [];
+      const selected = root === document ? nodes : nodes.filter(node => {
+        for (let parent = node.parentElement; parent; parent = parent.parentElement) if (parent === root) return true;
+        return false;
+      });
       return { nextNode() { visits++; return selected[index++] ?? null; } };
     },
     getElementsByClassName: value => nodes.some(node => node.classList.includes(value)) ? [true] : [],
@@ -259,7 +281,7 @@ function placementDocument(count) {
       const [id, fn] = timers.entries().next().value; timers.delete(id); fn();
     }
   }
-  return { nodes, port, messages, drain, visits: () => visits, mutate: records => observer(records) };
+  return { nodes, port, messages, drain, walkedRoots, visits: () => visits, mutate: records => observer(records) };
 }
 
 test('dynamic cosmetic queries walk the mutation root and remove tokens of deleted elements', () => {
@@ -279,5 +301,24 @@ test('dynamic cosmetic queries walk the mutation root and remove tokens of delet
   const query = fixture.messages.filter(message => message.type === 'cosmetic_query').at(-1);
   assert.equal(query.classes.length, 1);
   assert.equal(query.classes[0], 'new-ad');
+  fixture.port.onDisconnect.emit();
+});
+
+test('nested insertions scan their shared root without falling back to the entire document', () => {
+  const fixture = placementDocument(10000);
+  fixture.drain();
+  const initialVisits = fixture.visits();
+  const initialWalks = fixture.walkedRoots.length;
+  const root = { nodeType: 1, isConnected: true, classList: ['article'], id: 'new-section' };
+  const children = Array.from({ length: 2000 }, () => ({ nodeType: 1, isConnected: true,
+    classList: ['row'], id: '', parentElement: root }));
+  fixture.nodes.push(root, ...children);
+  fixture.mutate([root, ...children].map(node => ({ type: 'childList', addedNodes: [node] })));
+  fixture.drain();
+  assert.deepEqual(fixture.walkedRoots.slice(initialWalks), [root]);
+  assert.equal(fixture.visits() - initialVisits, 2001);
+  const query = fixture.messages.filter(message => message.type === 'cosmetic_query').at(-1);
+  assert.deepEqual(Array.from(query.classes), ['article', 'old', 'row']);
+  assert.deepEqual(Array.from(query.ids), ['new-section']);
   fixture.port.onDisconnect.emit();
 });

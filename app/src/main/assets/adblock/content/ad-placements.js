@@ -23,6 +23,9 @@
 
   function queueRoot(root) {
     if (root === style || roots.has(document)) return;
+    for (let ancestor = root; ancestor; ancestor = ancestor.parentElement) {
+      if (roots.has(ancestor)) return;
+    }
     if (roots.size >= 64) { roots.clear(); roots.add(document); }
     else roots.add(root);
   }
