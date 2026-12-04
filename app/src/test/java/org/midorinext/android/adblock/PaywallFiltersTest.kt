@@ -8,6 +8,18 @@ class PaywallFiltersTest {
     private val root = File("src/main/assets/adblock")
 
     @Test
+    fun compatibilityScriptletsRequireThePaywallSubscriptionAndAdBlocking() {
+        val config = AdBlockConfiguration(officialEnabled = setOf(OfficialFilterCatalog.BYPASS_PAYWALLS_ID))
+        val rule = PaywallCompatibility.scriptlets(config).single()
+        assertEquals(listOf("nytimes.com"), rule.included)
+        assertEquals("ubo/set-constant.js", rule.id)
+        assertEquals(listOf("__preloadedData.config.isOptimisticallyTruncated", "false"), rule.args)
+        assertTrue(PaywallCompatibility.scriptlets(config.copy(officialEnabled = emptySet())).isEmpty())
+        assertTrue(PaywallCompatibility.scriptlets(config.copy(level = BlockingLevel.OFF)).isEmpty())
+        assertTrue(PaywallCompatibility.scriptlets(config.copy(level = BlockingLevel.TRACKERS)).isEmpty())
+    }
+
+    @Test
     fun paywallFilteringIsEnabledByDefaultAndKeepsSiteExceptions() {
         val source = checkNotNull(OfficialFilterCatalog.get("bypass-paywalls-clean"))
         assertFalse(source.tracker)

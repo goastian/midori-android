@@ -136,7 +136,10 @@
       collect(policy.ancestors, ancestor);
       if (Object.keys(policy.ancestorEntities).length) collect(policy.ancestorEntities, entity(ancestor));
     }
-    const applicable = [...candidates].map(index => policy.rules[index]).filter(rule => enabled(rule) &&
+    const applicable = [...candidates].map(index => {
+      const rule = policy.rules[index];
+      return typeof rule === "string" ? JSON.parse(rule) : rule;
+    }).filter(rule => enabled(rule) &&
       (!rule.included.length || rule.included.some(matches)) && !rule.excluded.some(matches));
     const exceptions = applicable.filter(rule => rule.exception);
     if (exceptions.some(rule => rule.id === null)) return [];

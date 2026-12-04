@@ -9,7 +9,6 @@
   let totalTimer = null;
   let nextRequestId = 0;
   let saturatedRequests = 0;
-  let decisionReceived = false;
   let policyApplied = false;
   let pendingPolicy = null;
   let applyingPolicy = false;
@@ -103,15 +102,14 @@
   async function requestDecision(message) {
     const port = nativePort;
     if (!port) return saturatedDecision();
-    const expires = performance.now() + (decisionReceived ? 1500 : 4000);
-    if (!await acquireRequestSlot(port, expires - performance.now())) return saturatedDecision();
+    if (!await acquireRequestSlot(port, 4000)) return saturatedDecision();
+    const expires = performance.now() + 4000;
     const requestId = ++nextRequestId;
     try {
       if (nativePort !== port || performance.now() >= expires) return saturatedDecision();
       const response = new Promise(resolve => { requests.set(requestId, resolve); });
       sendRequest(port, { requestId, ...message });
       const result = await deadline(response, Math.max(0, expires - performance.now()), null);
-      if (typeof result?.cancel === "boolean") decisionReceived = true;
       return typeof result?.cancel === "boolean" ? result : saturatedDecision();
     } catch { return saturatedDecision(); }
     finally { requests.delete(requestId); releaseRequestSlot(); }
@@ -270,7 +268,6 @@
         if (nativePort !== port) return;
         nativePort = null;
         pendingPolicy = null;
-        decisionReceived = false;
         for (const resolve of requests.values()) resolve(null);
         requests.clear();
         outgoingRequests = [];

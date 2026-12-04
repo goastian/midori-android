@@ -35,6 +35,7 @@
         : `${JSON.stringify(id)}: args => (${entry.code})({name:${JSON.stringify(entry.name)},args,engine:"extension",version:${JSON.stringify(catalogue.adguardVersion)},verbose:false},args)`);
     }
     const prepared = MidoriScriptletRuntime.prepare({ ...policy, rules });
+    prepared.rules = prepared.rules.map(rule => JSON.stringify(rule));
     return `(() => {
       "use strict";
       const calls = (${MidoriScriptletRuntime.select.toString()})(${JSON.stringify(prepared)},${JSON.stringify(suffixes)});

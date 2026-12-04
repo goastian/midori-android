@@ -58,10 +58,12 @@ class AdblockBurstDeviceTest {
                                 }
                                 document.body.append(fragment);
                                 for (let i=0;i<4;i++) { const frame=document.createElement('iframe');frame.src='/frame?'+i;document.body.append(frame); }
-                                let previous=performance.now(),maxGap=0,blocked=-1;
+                                let previous=performance.now(),maxGap=0,blocked=-1,allowedFailures=-1;
                                 const heartbeat=setInterval(()=>{const now=performance.now();maxGap=Math.max(maxGap,now-previous);previous=now;},8);
                                 const started=performance.now();
-                                Promise.all(Array.from({length:1000},(_,i)=>fetch('/midori-burst-'+i).then(()=>0,()=>1)))
+                                Promise.all(Array.from({length:400},(_,i)=>fetch('/allowed-'+i).then(()=>0,()=>1)))
+                                  .then(values=>{allowedFailures=values.reduce((a,b)=>a+b,0);
+                                    return Promise.all(Array.from({length:1000},(_,i)=>fetch('/midori-burst-'+i).then(()=>0,()=>1)));})
                                   .then(values=>{blocked=values.reduce((a,b)=>a+b,0);});
                                 setTimeout(()=>{
                                   const added=document.createDocumentFragment();
@@ -71,7 +73,7 @@ class AdblockBurstDeviceTest {
                                 const check=setInterval(()=>{
                                   const dynamic=document.querySelector('.dynamic-midori-ad');
                                   if(blocked<0||!dynamic)return;
-                                  const result={blocked,generic:getComputedStyle(document.querySelector('.generic-midori-ad')).display==='none',
+                                  const result={blocked,allowedFailures,generic:getComputedStyle(document.querySelector('.generic-midori-ad')).display==='none',
                                     procedural:getComputedStyle(document.querySelector('.payload')).display==='none',
                                     content:getComputedStyle(document.querySelectorAll('.payload')[1]).display!=='none',
                                     dynamic:getComputedStyle(dynamic).display==='none',maxGapMs:maxGap,elapsedMs:performance.now()-started};
@@ -107,6 +109,7 @@ class AdblockBurstDeviceTest {
             val state = withTimeout(60_000) { store.flow().first { it.tabs.find { tab -> tab.id == tabId }?.content?.title?.startsWith('{') == true } }
             val result = JSONObject(state.tabs.first { it.id == tabId }.content.title)
             assertEquals(1000, result.getInt("blocked"))
+            assertEquals("Legitimate requests survive a burst: $result", 0, result.getInt("allowedFailures"))
             for (key in listOf("generic", "procedural", "content", "dynamic")) assertTrue("$key: $result", result.getBoolean(key))
             instrumentation.runOnMainSync {
                 val work = feature.workState()

@@ -353,6 +353,11 @@ class NativeFilterSources @Inject constructor(
                 rule.appendJson(out, tracker)
             }
         }
+        for (rule in PaywallCompatibility.scriptlets(config)) {
+            if (!first) out.append(',')
+            first = false
+            rule.appendJson(out, tracker = false)
+        }
         out.append("],\"documentExceptions\":[")
         first = true
         for ((key, tracker) in active) {

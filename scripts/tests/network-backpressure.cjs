@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(process.argv[2] || path.join(__dirname, '../../app/src/main/assets/adblock/content/network-blocking.js'), 'utf8');
 
-function createHarness() {
+function createHarness({ latencyMs = 5 } = {}) {
   const timers = new Set();
   const event = () => ({ addListener(fn) { this.listener = fn; } });
   const warnings = [];
@@ -33,7 +33,7 @@ function createHarness() {
         pending -= batch.length;
         port.onMessage.listener({ type: 'network_responses', responses: batch.map(request => ({requestId: request.requestId,
           cancel: request.url.endsWith('/blocked'), blocked: request.url.endsWith('/blocked')})) });
-      }, 5);
+      }, latencyMs);
     },
   };
   const browser = {
@@ -71,6 +71,21 @@ function createHarness() {
     assert.ok(normal.messages() <= 13, 'A burst crosses the native bridge in batches');
     assert.equal(normal.warnings.length, 0, 'A healthy burst does not overflow the native bridge');
   } finally { normal.close(); }
+
+  const queued = createHarness({latencyMs: 200});
+  try {
+    await new Promise(setImmediate);
+    await queued.request(-1);
+    const results = await Promise.all(Array.from({length: 320}, (_, index) => queued.request(index)));
+    assert.ok(results.every(result => result.cancel !== true), 'Time spent awaiting admission does not consume the response deadline');
+  } finally { queued.close(); }
+
+  const slowUi = createHarness({latencyMs: 2200});
+  try {
+    await new Promise(setImmediate);
+    assert.notEqual((await slowUi.request(-1)).cancel, true);
+    assert.notEqual((await slowUi.request(1)).cancel, true, 'A valid native reply survives a busy UI thread');
+  } finally { slowUi.close(); }
 
   const overloaded = createHarness();
   try {

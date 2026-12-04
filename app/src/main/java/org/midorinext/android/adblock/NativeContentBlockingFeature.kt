@@ -17,6 +17,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import mozilla.components.browser.engine.gecko.webextension.GeckoWebExtension
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.EngineSession
@@ -77,6 +78,7 @@ class NativeContentBlockingFeature @Inject constructor(
     init {
         scope.launch {
             for (first in networkRequests) {
+                yield()
                 val batch = mutableListOf(first)
                 while (batch.size < 32) {
                     batch += networkRequests.tryReceive().getOrNull() ?: break
@@ -85,8 +87,9 @@ class NativeContentBlockingFeature @Inject constructor(
                 val current = batch.filter { backgroundPort === it.port }
                 if (current.isEmpty()) continue
                 val startedAt = android.os.SystemClock.elapsedRealtime()
-                val responses = withContext(Dispatchers.Default) {
-                    current.map { request ->
+                val (responses, computeMs, dispatchMs) = withContext(Dispatchers.Default) {
+                    val workerStartedAt = android.os.SystemClock.elapsedRealtime()
+                    val computed = current.map { request ->
                         val wait = android.os.SystemClock.elapsedRealtime() - request.queuedAt
                         val decision = if (wait >= 1_200L) {
                             JSONObject().put("cancel", true).put("saturated", true)
@@ -97,6 +100,7 @@ class NativeContentBlockingFeature @Inject constructor(
                         }
                         NetworkResponse(request, decision, wait)
                     }
+                    Triple(computed, android.os.SystemClock.elapsedRealtime() - workerStartedAt, workerStartedAt - startedAt)
                 }
                 val batchedResponses = JSONArray()
                 for ((request, decision, wait) in responses) {
@@ -110,7 +114,8 @@ class NativeContentBlockingFeature @Inject constructor(
                     current.first().port.postMessage(JSONObject().put("type", "network_responses").put("responses", batchedResponses))
                 }.onFailure { Log.w(TAG, "Could not send network decisions", it) }
                 val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
-                if (BuildConfig.DEBUG && elapsed >= 100) Log.d(TAG, "Slow network batch: ${current.size} decisions in ${elapsed}ms")
+                if (BuildConfig.DEBUG && elapsed >= 100) Log.d(TAG,
+                    "Slow network batch: ${current.size} decisions, ${computeMs}ms compute, ${dispatchMs}ms dispatch, ${elapsed}ms total")
             }
         }
         scope.launch {
