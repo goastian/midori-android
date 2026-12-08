@@ -6,7 +6,7 @@ const [addon, metadataFile] = process.argv.slice(2);
 const profiles = {
   'midori-vpn': {
     repository: 'https://github.com/goastian/midorivpn-extension',
-    assetName: (version) => `midorivpn-extension-${version}.zip`,
+    assetBase: (version) => `midorivpn-extension-${version}`,
   },
 };
 const profile = profiles[addon];
@@ -39,8 +39,10 @@ if (!response.ok) {
 const release = await response.json();
 const tag = String(release.tag_name || '');
 const sourceVersion = tag.replace(/^v/, '');
-const assetName = profile.assetName(sourceVersion);
-const asset = release.assets?.find((candidate) => candidate.name === assetName);
+const assetBase = profile.assetBase(sourceVersion);
+const asset = release.assets?.find((candidate) => candidate.name === `${assetBase}-firefox.zip`) ??
+  release.assets?.find((candidate) => candidate.name === `${assetBase}.zip`);
+const assetName = asset?.name;
 const assetSha256 = String(asset?.digest || '').replace(/^sha256:/, '');
 
 const expected = {
@@ -70,7 +72,7 @@ if (
   !/^[0-9a-f]{64}$/.test(assetSha256) ||
   JSON.stringify(actual) !== JSON.stringify(expected)
 ) {
-  throw new Error(`${addon} metadata is not the latest stable release`);
+  throw new Error(`${addon} bundles ${metadata.sourceVersion}; expected stable release ${tag}`);
 }
 
 console.log(`Latest stable release verified: ${addon} ${tag}`);

@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 
 class CreditCardSecurityCodeUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val card = CreditCardEntry("test", "Test card", "4111111111111111", "12", "2030", "visa")
+    private val card = CreditCardEntry("test", "Test card", "4111111111111111", "12", "2030", "visa", cardCvv = null)
 
     @Test
     fun selectionRequiresAValidCodeAndPreservesLeadingZeros() {

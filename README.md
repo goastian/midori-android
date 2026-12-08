@@ -86,6 +86,19 @@ keystore as a protected file and the passwords as masked, protected variables.
 Release validation rejects missing or blank credentials before building APKs or
 app bundles. Debug builds do not require release credentials.
 
+## MidoriVPN
+
+The Android bundle uses the stable Firefox release of MidoriVPN. Verify the
+release and every bundled file from the Android project root:
+
+```sh
+bash scripts/sync-midori-addons.sh --check midori-vpn
+```
+
+Run the same command without `--check` to import the latest stable release.
+GitHub Actions runs the comparison daily, on relevant pull requests, and on
+manual dispatch.
+
 ## Midori Sync
 
 Settings → Midori Sync connects this browser to the same account and encrypted

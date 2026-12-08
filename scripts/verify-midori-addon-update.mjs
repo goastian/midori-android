@@ -6,7 +6,7 @@ const [addon, currentFile, candidateFile] = process.argv.slice(2);
 const profiles = {
   'midori-vpn': {
     repository: 'https://github.com/goastian/midorivpn-extension',
-    assetName: (version) => `midorivpn-extension-${version}.zip`,
+    assetBase: (version) => `midorivpn-extension-${version}`,
   },
 };
 const profile = profiles[addon];
@@ -47,15 +47,16 @@ function requireSha256(value, label) {
 }
 
 const expectedTag = `v${candidate.sourceVersion}`;
-const expectedAssetName = profile.assetName(candidate.sourceVersion);
+const assetBase = profile.assetBase(candidate.sourceVersion);
+const assetName = candidate.release?.firefoxAsset?.name;
 const expectedAssetUrl =
-  `${profile.repository}/releases/download/${expectedTag}/${expectedAssetName}`;
+  `${profile.repository}/releases/download/${expectedTag}/${assetName}`;
 
 if (
   candidate.sourceRepository !== profile.repository ||
   candidate.release?.tag !== expectedTag ||
   candidate.release?.url !== `${profile.repository}/releases/tag/${expectedTag}` ||
-  candidate.release?.firefoxAsset?.name !== expectedAssetName ||
+  ![`${assetBase}-firefox.zip`, `${assetBase}.zip`].includes(assetName) ||
   candidate.release?.firefoxAsset?.url !== expectedAssetUrl ||
   candidate.version !==
     `${candidate.sourceVersion}.${candidate.compatibilityRevision}` ||

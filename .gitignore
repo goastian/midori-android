@@ -21,6 +21,7 @@ deployment_cert.der
 /app/src/main/assets/extensions/*
 !/app/src/main/assets/extensions/midori_lite/
 !/app/src/main/assets/extensions/midori_sync/
+!/app/src/main/assets/extensions/midori_vpn/
 /artifacts/
 /docs/
 

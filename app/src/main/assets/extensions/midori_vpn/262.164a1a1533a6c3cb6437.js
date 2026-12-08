@@ -1,0 +1,1 @@
+"use strict";(globalThis.webpackChunkmidorivpn_extension=globalThis.webpackChunkmidorivpn_extension||[]).push([[262],{262(n,o){o.A=(n,o)=>{const s=n.__vccOpts||n;for(const[n,i]of o)s[n]=i;return s}}}]);

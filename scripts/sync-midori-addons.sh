@@ -11,7 +11,7 @@ trap cleanup EXIT
 
 require_commands() {
     local command_name
-    for command_name in curl jq node sha256sum unzip zipinfo; do
+    for command_name in curl diff jq node sha256sum unzip zipinfo; do
         if ! command -v "$command_name" >/dev/null 2>&1; then
             echo "Missing required command: $command_name" >&2
             exit 1
@@ -29,12 +29,11 @@ configure_addon() {
             patch_script="$repo_root/scripts/patch-midori-vpn-firefox-android.mjs"
             extension_id="midorivpn@astian.org"
             asset_name_prefix="midorivpn-extension-"
-            asset_name_suffix=".zip"
             required_files=(manifest.json background.js popup.html icons/icon64.png)
             ;;
         *)
             echo "Unknown addon: $addon" >&2
-            echo "Usage: $0 [midori-vpn]" >&2
+            echo "Usage: $0 [--check] [midori-vpn]" >&2
             exit 1
             ;;
     esac
@@ -50,10 +49,13 @@ configure_addon() {
 
 read_latest_release() {
     local release_json="$addon_work_dir/release.json"
+    local headers=(-H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+    if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+        headers+=(-H "Authorization: Bearer $GITHUB_TOKEN")
+    fi
     curl --fail --location --silent --show-error \
         --retry 3 --retry-delay 2 \
-        -H "Accept: application/vnd.github+json" \
-        -H "X-GitHub-Api-Version: 2022-11-28" \
+        "${headers[@]}" \
         -o "$release_json" \
         "$api_url/releases/latest"
 
@@ -69,11 +71,15 @@ read_latest_release() {
     fi
 
     source_version="${release_tag#v}"
-    asset_name="$asset_name_prefix$source_version$asset_name_suffix"
-    asset_url="$(jq -er --arg name "$asset_name" \
-        '.assets[] | select(.name == $name) | .browser_download_url' "$release_json")"
-    asset_sha256="$(jq -er --arg name "$asset_name" \
-        '.assets[] | select(.name == $name) | .digest' "$release_json" | sed 's/^sha256://')"
+    local asset_basename="$asset_name_prefix$source_version"
+    local firefox_asset
+    firefox_asset="$(jq -ce --arg base "$asset_basename" '
+        (.assets | map(select(.name == ($base + "-firefox.zip"))) | first) //
+        (.assets | map(select(.name == ($base + ".zip"))) | first)
+    ' "$release_json")"
+    asset_name="$(jq -er '.name' <<< "$firefox_asset")"
+    asset_url="$(jq -er '.browser_download_url' <<< "$firefox_asset")"
+    asset_sha256="$(jq -er '.digest | select(startswith("sha256:")) | ltrimstr("sha256:")' <<< "$firefox_asset")"
 
     expected_asset_url="$repository_url/releases/download/$release_tag/$asset_name"
     if [[ "$asset_url" != "$expected_asset_url" || ! "$asset_sha256" =~ ^[0-9a-f]{64}$ ]]; then
@@ -102,7 +108,7 @@ download_and_extract_release() {
         process.stdin.on("end", () => {
             const unsafe = input.split(/\r?\n/).find(entry =>
                 entry.startsWith("/") ||
-                entry.includes("\\\\") ||
+                entry.includes("\\") ||
                 entry.split("/").includes("..")
             );
             process.stdout.write(unsafe || "");
@@ -204,9 +210,27 @@ publish_addon() {
             "$metadata_file"
     fi
 
-    rm -rf "$target_dir"
+    if diff -qr --no-dereference "$target_dir" "$staging_dir" >/dev/null 2>&1; then
+        echo "$addon Android bundle $android_version is already current"
+        return
+    fi
+
+    mkdir -p "$repo_root/app/build"
+    local publish_dir
+    publish_dir="$(mktemp -d "$repo_root/app/build/midori-addon.XXXXXX")"
+    cp -a "$staging_dir" "$publish_dir/replacement"
     mkdir -p "$(dirname "$target_dir")"
-    mv "$staging_dir" "$target_dir"
+    if [[ -e "$target_dir" ]]; then
+        mv "$target_dir" "$publish_dir/previous"
+    fi
+    if ! mv "$publish_dir/replacement" "$target_dir"; then
+        if [[ -e "$publish_dir/previous" ]]; then
+            mv "$publish_dir/previous" "$target_dir"
+        fi
+        rm -rf "$publish_dir"
+        return 1
+    fi
+    rm -rf "$publish_dir"
     echo "Synced $addon $release_tag as Android bundle $android_version"
 }
 
@@ -217,10 +241,24 @@ sync_addon() {
     validate_release_files
     apply_android_compatibility
     write_metadata
-    publish_addon
+    if [[ "$check_only" == true ]]; then
+        if ! diff -qr --no-dereference "$target_dir" "$staging_dir"; then
+            echo "Expected $addon $release_tag (Android bundle $android_version). Run scripts/sync-midori-addons.sh $addon." >&2
+            return 1
+        fi
+        echo "Verified $addon $release_tag (Android bundle $android_version)"
+    else
+        publish_addon
+    fi
 }
 
 require_commands
+
+check_only=false
+if [[ "${1:-}" == --check ]]; then
+    check_only=true
+    shift
+fi
 
 if [[ "$#" -eq 0 ]]; then
     requested_addons=(midori-vpn)
