@@ -140,13 +140,10 @@ internal class SafeAutocompleteStorageDelegate(
 
     override fun onCreditCardSave(creditCard: Autocomplete.CreditCard) {
         if (!preferenceState.cardAutofillEnabled) return
+        val cardWithoutCode = creditCard.toCreditCardEntry().copy(cardCvv = null)
         launchSafely("saving a credit card") {
             if (preferenceState.cardAutofillEnabled) {
-                val cardWithoutCode = Autocomplete.CreditCard.Builder()
-                    .guid(creditCard.guid).name(creditCard.name).number(creditCard.number)
-                    .expirationMonth(creditCard.expirationMonth).expirationYear(creditCard.expirationYear)
-                    .build()
-                creditCardsAddressesDelegate.onCreditCardSave(cardWithoutCode.toCreditCardEntry())
+                creditCardsAddressesDelegate.onCreditCardSave(cardWithoutCode)
             }
         }
     }

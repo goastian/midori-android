@@ -11,6 +11,7 @@ import org.midorinext.android.adblock.NativeContentBlockingFeature
 import org.midorinext.android.adblock.hostOf
 import org.midorinext.android.lite.LiteMode
 import org.midorinext.android.mozac.pdf.PagePrintEvents
+import org.midorinext.android.mozac.pdf.PagePrintFailure
 import org.midorinext.android.mozac.media.BackgroundPlaybackFeature
 import org.midorinext.android.pwa.WebAppRepository
 import org.midorinext.android.vpn.MidoriVpnFeature
@@ -28,12 +29,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import mozilla.components.browser.engine.gecko.permission.GeckoSitePermissionsStorage
 import mozilla.components.browser.icons.BrowserIcons
 import mozilla.components.browser.state.selector.selectedTab
+import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.action.TranslationsAction
 import mozilla.components.browser.state.action.EngineAction
 import mozilla.components.browser.state.state.WebExtensionState
+import mozilla.components.browser.state.state.content.DownloadState
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.Engine
 import mozilla.components.concept.engine.pageextraction.ContentParams
@@ -54,7 +58,9 @@ import mozilla.components.lib.state.ext.flow
 import mozilla.components.support.ktx.kotlin.isUrl
 import mozilla.components.support.ktx.kotlin.toNormalizedUrl
 import mozilla.components.support.ktx.kotlinx.coroutines.flow.ifAnyChanged
+import mozilla.components.support.utils.DownloadFileUtils
 import javax.inject.Inject
+import kotlin.coroutines.resume
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -75,6 +81,7 @@ class BrowserScreenViewModel @Inject constructor(
     val MidoriUseCases: MidoriUseCases,
     private val appPreferencesRepository: AppPreferencesRepository,
     val pagePrintEvents: PagePrintEvents,
+    private val downloadFileUtils: DownloadFileUtils,
     val loginRepository: LoginAutofillRepository,
     private val backgroundPlaybackFeature: BackgroundPlaybackFeature,
     webAppRepositoryProvider: dagger.Lazy<WebAppRepository>,
@@ -106,6 +113,8 @@ class BrowserScreenViewModel @Inject constructor(
         val engineReady: Boolean,
         val private: Boolean,
     )
+
+    private var flattenedPdfExportInProgress = false
 
     data class ReaderModeStatus(
         val isAvailable: Boolean = false,
@@ -664,6 +673,54 @@ class BrowserScreenViewModel @Inject constructor(
                 engineOverride = engineOverride,
             )
         }
+    }
+
+    internal suspend fun isPdfViewer(tab: SelectedTabSnapshot): Boolean {
+        if (!tab.engineReady) return false
+        val session = selectedTabFor(tab)?.engineState?.engineSession ?: return false
+        return suspendCancellableCoroutine { continuation ->
+            session.checkForPdfViewer(
+                onResult = { continuation.resume(it) },
+                onException = { continuation.resume(false) },
+            )
+        }
+    }
+
+    internal fun saveFlattenedPdf(tab: SelectedTabSnapshot) {
+        val session = selectedTabFor(tab)?.engineState?.engineSession ?: return
+        if (flattenedPdfExportInProgress) return
+        flattenedPdfExportInProgress = true
+        session.requestPdfToShare(
+            onResult = { response ->
+                flattenedPdfExportInProgress = false
+                val currentTab = selectedTabFor(tab)
+                if (currentTab != null && currentTab.engineState.engineSession === session && currentTab.content.download == null) {
+                    val download = DownloadState(
+                        url = response.url,
+                        fileName = downloadFileUtils.guessFileName(
+                            contentDisposition = response.headers["Content-Disposition"],
+                            url = response.url,
+                            mimeType = "application/pdf",
+                        ),
+                        contentType = "application/pdf",
+                        private = tab.private,
+                        response = response,
+                    )
+                    store.dispatch(ContentAction.UpdateDownloadAction(tab.id, download))
+                } else {
+                    response.close()
+                    if (currentTab != null) pagePrintEvents.notifyFailure(PagePrintFailure.SAVE_TO_PDF)
+                }
+            },
+            onException = {
+                flattenedPdfExportInProgress = false
+                if (selectedTabFor(tab) != null) pagePrintEvents.notifyFailure(PagePrintFailure.SAVE_TO_PDF)
+            },
+        )
+    }
+
+    private fun selectedTabFor(tab: SelectedTabSnapshot) = store.state.selectedTab?.takeIf {
+        it.id == tab.id && it.content.url == tab.url && !it.content.loading
     }
 
     fun openNewMidoriTab(private: Boolean = false) {

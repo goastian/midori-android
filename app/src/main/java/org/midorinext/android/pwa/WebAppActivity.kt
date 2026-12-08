@@ -38,6 +38,7 @@ import org.midorinext.android.ext.withoutIntentDefaultArgs
 import org.midorinext.android.intent.IntentReceiverActivity
 import org.midorinext.android.preferences.app.AppPreferencesRepository
 import org.midorinext.android.preferences.app.AppPreferencesSerializer
+import org.midorinext.android.storage.autofill.CreditCardPromptMiddleware
 import org.midorinext.android.storage.autofill.LoginAutofillRepository
 import org.midorinext.android.ui.browser.mozaccompose.EngineView
 import org.midorinext.android.ui.browser.mozaccompose.SessionFeature
@@ -131,8 +132,14 @@ private fun WebAppPage(
     val resourceScope = rememberCoroutineScope()
     val resources = remember(app.startUrl, engine) { TabResourceMiddleware(memoryBudget, resourceScope) }
     val store = remember(resources) {
-        BrowserStore(middleware = listOf(PromptMiddleware(), resources,
-            org.midorinext.android.adblock.ContentBlockingStartupMiddleware(blockingStartup, resourceScope)) + EngineMiddleware.create(engine, trimMemoryAutomatically = false))
+        BrowserStore(
+            middleware = listOf(
+                CreditCardPromptMiddleware(),
+                PromptMiddleware(resourceScope),
+                resources,
+                org.midorinext.android.adblock.ContentBlockingStartupMiddleware(blockingStartup, resourceScope),
+            ) + EngineMiddleware.create(engine, trimMemoryAutomatically = false),
+        )
     }
     val tabs = remember(store) { TabsUseCases(store) }
     val sessions = remember(store) { SessionUseCases(store) }

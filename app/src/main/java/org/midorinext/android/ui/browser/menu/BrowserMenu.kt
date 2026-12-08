@@ -239,6 +239,12 @@ private fun BrowserPageShortcuts(
     onTranslateClick: () -> Unit,
 ) {
     val canInstallWebApp by viewModel.canInstallWebApp.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTabSnapshot.collectAsStateWithLifecycle()
+    val tab = selectedTab
+    val pdfTab by produceState<BrowserScreenViewModel.SelectedTabSnapshot?>(null, tab) {
+        value = null
+        if (tab != null && viewModel.isPdfViewer(tab)) value = tab
+    }
     BrowserMenuRow(
         text = stringResource(R.string.browser_new_tab),
         icon = R.drawable.icons_add_tab,
@@ -294,6 +300,13 @@ private fun BrowserPageShortcuts(
                     afterDismiss { viewModel.sessionUseCases.printContent(tabId) }
                 }
             },
+        )
+    }
+    if (tab != null && tab == pdfTab) {
+        BrowserMenuRow(
+            text = stringResource(R.string.menu_save_flattened_pdf),
+            icon = R.drawable.icons_download,
+            onClick = { afterDismiss { viewModel.saveFlattenedPdf(tab) } },
         )
     }
 }

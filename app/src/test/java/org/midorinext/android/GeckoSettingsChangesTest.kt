@@ -85,6 +85,22 @@ class GeckoSettingsChangesTest {
         }
     }
 
+    @Test
+    fun securityCodeIsEnabledOnlyWhenCardAutofillAndItsPromptAreEnabled() = runBlocking {
+        withSettingsObserver { updates ->
+            assertFalse(updates.receive().creditCardSecurityCodeEnabled)
+            preferences.value = preferences.value.toBuilder().setPromptCardSecurityCode(true).build()
+            yield()
+            assertTrue(updates.tryReceive().isFailure)
+
+            preferences.value = preferences.value.toBuilder().setAutofillCardsEnabled(true).build()
+            assertTrue(updates.receive().creditCardSecurityCodeEnabled)
+
+            preferences.value = preferences.value.toBuilder().setPromptCardSecurityCode(false).build()
+            assertFalse(updates.receive().creditCardSecurityCodeEnabled)
+        }
+    }
+
     private suspend fun withSettingsObserver(block: suspend (Channel<GeckoPreferences.UserSettings>) -> Unit) =
         kotlinx.coroutines.coroutineScope {
             val updates = Channel<GeckoPreferences.UserSettings>(Channel.UNLIMITED)

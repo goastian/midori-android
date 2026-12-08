@@ -209,9 +209,29 @@ internal class SyncNativeStores @Inject constructor(
                         card.cardNumber == number
                     }
                     if (existing != null && expected == null) requireSync(same(cardValue(existing, number), value), "card_duplicate")
-                    val saved = if (existing == null) storage.addCreditCard(NewCreditCardFields(value.getString("name"), number, value.optLong("month"), value.optLong("year"), ""))
-                    else {
-                        storage.updateCreditCard(existing.guid, UpdatableCreditCardFields(value.getString("name"), number, value.optLong("month"), value.optLong("year"), existing.cardType))
+                    val saved = if (existing == null) {
+                        storage.addCreditCard(
+                            NewCreditCardFields(
+                                billingName = value.getString("name"),
+                                cardNumber = number,
+                                expiryMonth = value.optLong("month"),
+                                expiryYear = value.optLong("year"),
+                                cardType = "",
+                                cardCvv = null,
+                            ),
+                        )
+                    } else {
+                        storage.updateCreditCard(
+                            existing.guid,
+                            UpdatableCreditCardFields(
+                                billingName = value.getString("name"),
+                                cardNumber = number,
+                                expiryMonth = value.optLong("month"),
+                                expiryYear = value.optLong("year"),
+                                cardType = existing.cardType,
+                                cardCvv = null,
+                            ),
+                        )
                         storage.getCreditCard(existing.guid)!!
                     }
                     adopt(state, id, saved.guid)

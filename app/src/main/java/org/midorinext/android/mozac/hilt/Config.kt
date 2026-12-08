@@ -1,6 +1,7 @@
 package org.midorinext.android.mozac.hilt
 
 import android.content.Context
+import androidx.annotation.OptIn
 import org.midorinext.android.AppRequestInterceptor
 import org.midorinext.android.BuildConfig
 import dagger.Lazy
@@ -15,6 +16,7 @@ import mozilla.components.concept.engine.Settings
 import mozilla.components.concept.storage.HistoryStorage
 import mozilla.components.feature.session.HistoryDelegate
 import mozilla.components.lib.crash.handler.CrashHandlerService
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import mozilla.components.support.utils.DownloadFileUtils
 import javax.inject.Singleton
@@ -27,6 +29,7 @@ object GeckoSettingsHiltModule {
 
     @Singleton
     @Provides
+    @OptIn(ExperimentalGeckoViewApi::class)
     fun provideGeckoRuntimeSettings(
         @ApplicationContext context: Context,
     ) : GeckoRuntimeSettings {
@@ -39,6 +42,7 @@ object GeckoSettingsHiltModule {
         builder.debugLogging(debugEnabled)
         builder.remoteDebuggingEnabled(debugEnabled)
         builder.loginAutofillEnabled(false)
+        builder.creditCardSecurityCodeEnabled(false)
         org.midorinext.android.mozac.Gecko161Features.proguardUuid(
             builder,
             org.midorinext.android.diagnostics.GeckoBuildMetadata.proguardUuid(context),

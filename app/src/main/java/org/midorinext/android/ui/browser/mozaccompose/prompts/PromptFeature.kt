@@ -287,7 +287,7 @@ fun PromptFeature(
                 if (appPreferences.autofillCardsEnabled && request.creditCard.isValid) {
                     YesNoDialog(
                         onDismissRequest = { consumeAfter { request.onDismiss() } },
-                        onYes = { consumeAfter { request.onConfirm(request.creditCard) } },
+                        onYes = { consumeAfter { request.onConfirm(request.creditCard.copy(cardCvv = null)) } },
                         onNo = { consumeAfter { request.onDismiss() } },
                         title = stringResource(R.string.prompt_save_card_title),
                         description = stringResource(

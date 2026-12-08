@@ -15,4 +15,5 @@
     <string name="menu_default_browser_description">تیز، نجی، اور آپ کے لیے بنایا گیا۔</string>
     <string name="menu_print">پرنٹ کریں</string>
     <string name="menu_print_failed">صفحہ پرنٹ نہیں ہو سکا</string>
+    <string name="menu_save_flattened_pdf">شامل شدہ تشریحات کے ساتھ PDF محفوظ کریں</string>
 </resources>

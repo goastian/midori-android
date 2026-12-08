@@ -15,4 +15,5 @@
     <string name="menu_default_browser_description">Cepat, pribadi, dan dibuat untuk Anda.</string>
     <string name="menu_print">Cetak</string>
     <string name="menu_print_failed">Tidak dapat mencetak halaman</string>
+    <string name="menu_save_flattened_pdf">Simpan PDF dengan anotasi yang disematkan</string>
 </resources>

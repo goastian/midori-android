@@ -15,4 +15,5 @@
     <string name="menu_default_browser_description">快速、私密，专为你打造。</string>
     <string name="menu_print">打印</string>
     <string name="menu_print_failed">无法打印页面</string>
+    <string name="menu_save_flattened_pdf">保存带嵌入批注的 PDF</string>
 </resources>

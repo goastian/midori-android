@@ -208,12 +208,6 @@ class MidoriApplication : Application(), Configuration.Provider {
         }
         StartupTiming.measure("gecko_warm_up") { geckoRuntime.get().warmUp() }
 
-        // Watch for preference changes and apply them without requiring restart
-        applicationScope.launch(Dispatchers.IO) {
-            geckoSettingsChanges(appPreferencesRepository.get().flow, adBlockSettings.get().state)
-                .collect { settings -> GeckoPreferences.initialize(geckoRuntime.get(), settings) }
-        }
-
         applicationScope.launch(Dispatchers.IO) {
             appPreferencesRepository.get().flow.collect { prefs ->
                 autofillPreferenceState.get().update(prefs)
@@ -255,6 +249,12 @@ class MidoriApplication : Application(), Configuration.Provider {
             },
             onExtensionsLoaded = {}
         )
+
+        // Watch for preference changes and apply them without requiring restart
+        applicationScope.launch(Dispatchers.IO) {
+            geckoSettingsChanges(appPreferencesRepository.get().flow, adBlockSettings.get().state)
+                .collect { settings -> GeckoPreferences.initialize(geckoRuntime.get(), settings) }
+        }
     }
 
     /**
@@ -370,6 +370,7 @@ private fun AppPreferences.toGeckoSettings(adBlock: AdBlockConfiguration) = Geck
     trackerSourceEnabled = adBlock.builtInTrackers,
     httpsOnlyLevel = httpsOnlyLevel,
     dohProvider = dohProvider,
+    creditCardSecurityCodeEnabled = autofillCardsEnabled && promptCardSecurityCode,
 )
 
 private fun setupLogging() {

@@ -16,4 +16,5 @@
     <string name="menu_default_browser_description">Rápido, privado y hecho para ti.</string>
     <string name="menu_print">Imprimir</string>
     <string name="menu_print_failed">No se pudo imprimir la página</string>
+    <string name="menu_save_flattened_pdf">Guardar PDF con anotaciones integradas</string>
 </resources>

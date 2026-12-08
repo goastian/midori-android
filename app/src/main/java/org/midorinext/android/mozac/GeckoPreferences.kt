@@ -1,7 +1,9 @@
 package org.midorinext.android.mozac
 
 import android.util.Log
+import androidx.annotation.OptIn
 import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_DEFAULT
 import org.mozilla.geckoview.GeckoPreferenceController.SetGeckoPreference
@@ -39,6 +41,7 @@ object GeckoPreferences {
         val trackerSourceEnabled: Boolean = true,
         val httpsOnlyLevel: HttpsOnlyLevel = HttpsOnlyLevel.ALL_TABS,
         val dohProvider: DoHProvider = DoHProvider.DOH_DEFAULT,
+        val creditCardSecurityCodeEnabled: Boolean = false,
     )
 
     fun initialize(runtime: GeckoRuntime, settings: UserSettings) {
@@ -119,6 +122,7 @@ object GeckoPreferences {
         }
     }
 
+    @OptIn(ExperimentalGeckoViewApi::class)
     private fun applyRuntimeSettings(runtime: GeckoRuntime, settings: UserSettings) {
         runtime.settings
             // Global Privacy Control (GPC) header — Firefox 86+
@@ -129,6 +133,7 @@ object GeckoPreferences {
             // Cookie partitioning opt-in (prevents cross-site tracking)
             .setCookieBehaviorOptInPartitioning(settings.cookiePartitioning)
             .setCookieBehaviorOptInPartitioningPBM(settings.cookiePartitioning)
+            .setCreditCardSecurityCodeEnabled(settings.creditCardSecurityCodeEnabled)
     }
 
     private fun applyContentBlockingSettings(runtime: GeckoRuntime, settings: UserSettings) {

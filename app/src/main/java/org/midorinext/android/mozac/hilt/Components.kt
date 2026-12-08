@@ -71,7 +71,7 @@ object MozacComponentHiltModule {
         blockingStartup: org.midorinext.android.adblock.ContentBlockingStartup,
         homeContinuation: HomeContinuationMiddleware,
     ) : BrowserStore {
-        val translationsScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val browserScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         return BrowserStore(
             middleware = listOf(
                 org.midorinext.android.diagnostics.DiagnosticsMiddleware(),
@@ -87,19 +87,17 @@ object MozacComponentHiltModule {
                 ),
                 PagePrintMiddleware(pagePrintEvents),
                 ThumbnailsMiddleware(thumbnailStorage),
-                PromptMiddleware(),
+                PromptMiddleware(browserScope),
                 LastAccessMiddleware(),
                 UndoMiddleware(clearAfterMillis = 15_000),
                 LastMediaAccessMiddleware(),
-                RecordingDevicesMiddleware(context, notificationsDelegate),
+                RecordingDevicesMiddleware(context, notificationsDelegate, browserScope),
                 TabResourceMiddleware(memoryBudget, suspendSelectedWhenBackgrounded = true),
                 ReaderViewMiddleware(),
             ) + EngineMiddleware.create(engine, trimMemoryAutomatically = false) + TranslationsMiddleware(
                 engine = engine,
                 automaticallyInitialize = false,
-                // The browser store is application-scoped, so its translation coordinator must
-                // outlive individual screens and sessions.
-                scope = translationsScope,
+                scope = browserScope,
                 isTranslationsEnabled = { !appPreferencesRepository.flow.first().translationsDisabled }
             )
         )

@@ -15,4 +15,5 @@
     <string name="menu_default_browser_description">Mabilis, pribado, at ginawa para sa iyo.</string>
     <string name="menu_print">I-print</string>
     <string name="menu_print_failed">Hindi ma-print ang pahina</string>
+    <string name="menu_save_flattened_pdf">I-save ang PDF na may nakapirming mga anotasyon</string>
 </resources>

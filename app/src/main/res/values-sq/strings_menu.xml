@@ -15,4 +15,5 @@
     <string name="menu_default_browser_description">I shpejtë, privat dhe krijuar për ju.</string>
     <string name="menu_print">Shtyp</string>
     <string name="menu_print_failed">Faqja nuk mund të shtypej</string>
+    <string name="menu_save_flattened_pdf">Ruaj PDF me shënime të integruara</string>
 </resources>

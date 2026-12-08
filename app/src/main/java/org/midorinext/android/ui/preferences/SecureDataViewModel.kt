@@ -98,6 +98,7 @@ class SecureDataViewModel @Inject constructor(
                 expiryMonth = expiryMonth.toLong(),
                 expiryYear = expiryYear.toLong(),
                 cardType = cardType(digits),
+                cardCvv = null,
             ),
         )
         org.midorinext.android.sync.SyncLocalSignals.changed()
