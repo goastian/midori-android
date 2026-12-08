@@ -9,7 +9,7 @@ if (!directory || !fs.existsSync(directory) || !fs.statSync(directory).isDirecto
 }
 const extensionRoot = path.resolve(directory);
 
-const ANDROID_COMPATIBILITY_REVISION = 1;
+const ANDROID_COMPATIBILITY_REVISION = 2;
 const MIDORI_VPN_EXTENSION_ID = 'midorivpn@astian.org';
 
 const manifestPath = path.join(extensionRoot, 'manifest.json');
@@ -24,6 +24,18 @@ if (action?.default_popup !== 'popup.html') {
 }
 if (manifest.browser_specific_settings?.gecko?.id !== MIDORI_VPN_EXTENSION_ID) {
   throw new Error('Unexpected MidoriVPN WebExtension id');
+}
+
+if (manifest.manifest_version === 2) {
+  // Gecko's MV2 chrome namespace uses callbacks. MidoriVPN awaits its storage calls.
+  manifest.manifest_version = 3;
+  manifest.action = action;
+  delete manifest.browser_action;
+  delete manifest.background.persistent;
+  const isHostPermission = (permission) => permission === '<all_urls>' || permission.includes('://');
+  manifest.host_permissions = manifest.permissions.filter(isHostPermission);
+  manifest.permissions = manifest.permissions.filter((permission) => !isHostPermission(permission));
+  manifest.content_security_policy = { extension_pages: manifest.content_security_policy };
 }
 
 manifest.version = `${sourceVersion}.${ANDROID_COMPATIBILITY_REVISION}`;

@@ -18,16 +18,16 @@ class MidoriVpnFeatureTest {
         val permissions = manifest.getJSONArray("permissions").let { values ->
             List(values.length()) { index -> values.getString(index) }.toSet()
         }
-        val manifestVersion = manifest.getInt("manifest_version")
-        val action = if (manifestVersion == 2) "browser_action" else "action"
 
-        assertTrue(manifestVersion in 2..3)
+        assertEquals(3, manifest.getInt("manifest_version"))
         assertEquals("MidoriVPN", manifest.getString("name"))
         assertEquals(MidoriVpnFeature.EXTENSION_ID, gecko.getString("id"))
-        assertEquals("popup.html", manifest.getJSONObject(action).getString("default_popup"))
+        assertEquals("popup.html", manifest.getJSONObject("action").getString("default_popup"))
         assertFalse(manifest.has("sidebar_action"))
+        assertFalse(manifest.getJSONObject("background").has("persistent"))
+        assertTrue(manifest.getJSONObject("content_security_policy").getString("extension_pages").isNotBlank())
         assertEquals(manifest.getString("version"), metadata.getString("version"))
-        assertEquals(1, metadata.getInt("compatibilityRevision"))
+        assertEquals(2, metadata.getInt("compatibilityRevision"))
         assertEquals(
             "${metadata.getString("sourceVersion")}.${metadata.getInt("compatibilityRevision")}",
             metadata.getString("version"),
@@ -45,12 +45,9 @@ class MidoriVpnFeatureTest {
                 .matches(Regex("[0-9a-f]{64}")),
         )
         assertTrue(setOf("proxy", "webRequest", "webRequestBlocking").all(permissions::contains))
-        if (manifestVersion == 2) {
-            assertTrue("<all_urls>" in permissions)
-        } else {
-            val hosts = manifest.getJSONArray("host_permissions")
-            assertTrue((0 until hosts.length()).any { hosts.getString(it) == "<all_urls>" })
-        }
+        val hosts = manifest.getJSONArray("host_permissions")
+        assertTrue((0 until hosts.length()).any { hosts.getString(it) == "<all_urls>" })
+        assertFalse("<all_urls>" in permissions)
         val background = asset("background.js").readText()
         assertTrue(background.contains(Regex("""proxy\??\.onRequest""")))
         assertTrue(asset("popup.html").readText().contains("<title>MidoriVPN</title>"))
@@ -61,7 +58,7 @@ class MidoriVpnFeatureTest {
 
     @Test
     fun changedBundledVersionTriggersAReinstall() {
-        assertTrue(MidoriVpnFeature.needsReinstall("1.0.20.1", "1.9.9.1"))
+        assertTrue(MidoriVpnFeature.needsReinstall("1.9.9.1", "1.9.9.2"))
         assertTrue(MidoriVpnFeature.needsReinstall("1.0.19", "1.0.19.1"))
         assertTrue(MidoriVpnFeature.needsReinstall(null, "1.0.19.1"))
         assertFalse(MidoriVpnFeature.needsReinstall("1.0.19.1", "1.0.19.1"))
