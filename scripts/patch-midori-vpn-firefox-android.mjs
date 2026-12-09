@@ -9,13 +9,13 @@ if (!directory || !fs.existsSync(directory) || !fs.statSync(directory).isDirecto
 }
 const extensionRoot = path.resolve(directory);
 
-const ANDROID_COMPATIBILITY_REVISION = 3;
+const ANDROID_COMPATIBILITY_REVISION = 4;
 const MIDORI_VPN_EXTENSION_ID = 'midorivpn@astian.org';
 
 const manifestPath = path.join(extensionRoot, 'manifest.json');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 const sourceVersion = String(manifest.version || '');
-if (!/^\d+\.\d+\.\d+$/.test(sourceVersion) || ![2, 3].includes(manifest.manifest_version)) {
+if (!/^\d+\.\d+\.\d+(\.\d+)?$/.test(sourceVersion) || ![2, 3].includes(manifest.manifest_version)) {
   throw new Error(`Unsupported MidoriVPN release ${sourceVersion} (manifest ${manifest.manifest_version})`);
 }
 const action = manifest.manifest_version === 2 ? manifest.browser_action : manifest.action;
@@ -74,5 +74,37 @@ if (!popup.includes(`id="${COMPACT_POPUP_STYLE_ID}"`)) {
   popup = popup.replace('</head>', `${compactStyle}</head>`);
 }
 fs.writeFileSync(popupPath, popup);
+
+// A rejected browser-startup preparation (e.g. a session-storage failure)
+// must not leave startupReady unset forever: every proxy request would
+// then wait on the rejected promise and be blocked. Give the startup
+// promise a rejection handler that marks startup complete and reports a
+// non-new session, matching the upstream source fix. Newer upstream
+// releases already ship that handler, so only patch when it is missing:
+// within the startup `.then(...)` call the unpatched form assigns the
+// ready flag once, patched forms twice.
+const backgroundPath = path.join(extensionRoot, 'background.js');
+const background = fs.readFileSync(backgroundPath, 'utf8');
+const startupPattern =
+  /(await [\w$]+\.prepareStartup\([\w$]+\))([\s\S]{0,120}?)(\}\(\)\.then\()(\w+)=>\(?([\w$]+)=!0,\4\)\)/;
+const startupThenIndex = background.indexOf('}().then(');
+const startupThenEnd = startupThenIndex >= 0
+  ? background.indexOf('));', startupThenIndex)
+  : -1;
+const startupSegment = startupThenIndex >= 0 && startupThenEnd >= 0
+  ? background.slice(startupThenIndex, startupThenEnd)
+  : '';
+if (startupSegment.split('=!0').length - 1 < 2) {
+  if (!startupPattern.test(background)) {
+    throw new Error('Unexpected MidoriVPN startup pattern in background.js');
+  }
+  fs.writeFileSync(
+    backgroundPath,
+    background.replace(
+      startupPattern,
+      '$1$2}().then($4=>{$5=!0;return $4},()=>{$5=!0;return !1})',
+    ),
+  );
+}
 
 console.log(`Patched MidoriVPN ${sourceVersion} for Android as ${manifest.version}`);

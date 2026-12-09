@@ -65,7 +65,7 @@ read_latest_release() {
     fi
 
     release_tag="$(jq -er '.tag_name' "$release_json")"
-    if [[ ! "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    if [[ ! "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
         echo "Unexpected $addon release tag: $release_tag" >&2
         exit 1
     fi

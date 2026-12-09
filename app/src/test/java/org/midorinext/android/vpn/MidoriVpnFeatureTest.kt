@@ -27,7 +27,7 @@ class MidoriVpnFeatureTest {
         assertFalse(manifest.getJSONObject("background").has("persistent"))
         assertTrue(manifest.getJSONObject("content_security_policy").getString("extension_pages").isNotBlank())
         assertEquals(manifest.getString("version"), metadata.getString("version"))
-        assertEquals(3, metadata.getInt("compatibilityRevision"))
+        assertEquals(4, metadata.getInt("compatibilityRevision"))
         assertEquals(
             "${metadata.getString("sourceVersion")}.${metadata.getInt("compatibilityRevision")}",
             metadata.getString("version"),
@@ -50,6 +50,13 @@ class MidoriVpnFeatureTest {
         assertFalse("<all_urls>" in permissions)
         val background = asset("background.js").readText()
         assertTrue(background.contains(Regex("""proxy\??\.onRequest""")))
+        assertTrue(
+            background.contains(
+                Regex(
+                    """\.then\((?:\w+=>\{\w+=!0;return \w+\},\(\)=>\{\w+=!0;return !1\}""" +
+                        """|\w+=>\(?\w+=!0,\w+\)[\s\S]{0,160}?,\w+=!0,!1\))\)"""),
+            ),
+        )
         assertTrue(asset(MidoriVpnFeature.POPUP_PATH).readText().contains("<title>MidoriVPN</title>"))
         assertTrue(
             asset(MidoriVpnFeature.POPUP_PATH).readText()

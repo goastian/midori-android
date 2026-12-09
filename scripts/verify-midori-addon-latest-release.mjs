@@ -67,7 +67,7 @@ const actual = {
 if (
   release.draft ||
   release.prerelease ||
-  !/^v\d+\.\d+\.\d+$/.test(tag) ||
+  !/^v\d+\.\d+\.\d+(\.\d+)?$/.test(tag) ||
   !asset ||
   !/^[0-9a-f]{64}$/.test(assetSha256) ||
   JSON.stringify(actual) !== JSON.stringify(expected)

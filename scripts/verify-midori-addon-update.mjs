@@ -22,7 +22,7 @@ const candidate = JSON.parse(fs.readFileSync(candidateFile, 'utf8'));
 
 function parseVersion(value) {
   const text = String(value || '');
-  if (!/^\d+(?:\.\d+){2,3}$/.test(text)) {
+  if (!/^\d+(?:\.\d+){2,4}$/.test(text)) {
     throw new Error(`Unsupported ${addon} version: ${value}`);
   }
   return text.split('.').map(Number);
@@ -69,16 +69,18 @@ if (
 requireSha256(candidate.bundleSha256, 'bundle SHA-256');
 requireSha256(candidate.release.firefoxAsset.sha256, 'Firefox asset SHA-256');
 
-if (compareVersions(candidate.sourceVersion, current.sourceVersion) < 0) {
+const sourceComparison = compareVersions(candidate.sourceVersion, current.sourceVersion);
+if (sourceComparison < 0) {
   throw new Error(
     `Refusing to move ${addon} backward from ${current.sourceVersion} to ${candidate.sourceVersion}`,
   );
 }
 
-if (
-  candidate.bundleSha256 !== current.bundleSha256 &&
-  compareVersions(candidate.version, current.version) <= 0
-) {
+// Bundle order is (source version, revision), not the flattened version
+// string: a 4-part source such as 1.9.9.1 sorts below 1.9.9.4 flattened.
+const isNewerBundle = sourceComparison > 0 ||
+  candidate.compatibilityRevision > (current.compatibilityRevision || 0);
+if (candidate.bundleSha256 !== current.bundleSha256 && !isNewerBundle) {
   throw new Error(
     `Changed ${addon} bundle ${candidate.version} must be newer than ${current.version}`,
   );
