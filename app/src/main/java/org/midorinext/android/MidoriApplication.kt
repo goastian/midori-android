@@ -280,7 +280,7 @@ class MidoriApplication : Application(), Configuration.Provider {
             val preferences = withContext(Dispatchers.IO) { appPreferencesRepository.get().flow.first() }
             store.get().dispatch(TranslationsAction.SetTranslationsEnabledAction(!preferences.translationsDisabled))
             // VPN registration is optional and can wait until the initial document is visible.
-            midoriVpnFeature.get().install(geckoRuntime.get())
+            launch { midoriVpnFeature.get().install() }
             withContext(Dispatchers.IO) {
                 AdBlockUpdateWorker.schedule(this@MidoriApplication)
                 // Reading Mode and its Room database have been removed. Delete any data left by

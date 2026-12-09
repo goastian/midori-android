@@ -38,7 +38,6 @@ import org.midorinext.android.ui.animation.MidoriMotion
 import org.midorinext.android.ui.browser.BrowserScreenViewModel
 import org.midorinext.android.ui.browser.liteStatusLabel
 import org.midorinext.android.ui.nav.NavDestination
-import org.midorinext.android.vpn.MidoriVpnFeature
 import mozilla.components.ui.icons.R as iconsR
 
 private const val SHOW_LITE_MODE_IN_MENU = false
@@ -56,7 +55,8 @@ fun BrowserMenu(
 
     if (expanded) {
         val currentUrl by viewModel.currentUrl.collectAsStateWithLifecycle()
-        val vpnEnabled by viewModel.isMidoriVpnActionAvailable.collectAsStateWithLifecycle()
+        val vpnEnabled by viewModel.isMidoriVpnEnabled.collectAsStateWithLifecycle()
+        val vpnOpenFailed = stringResource(R.string.extensions_error_action_actionable)
         val showQuitApp by applicationViewModel.showQuitApp.collectAsStateWithLifecycle()
         val extensions by viewModel.installedMenuExtensions.collectAsStateWithLifecycle()
         val context = LocalContext.current
@@ -105,7 +105,9 @@ fun BrowserMenu(
                 extensionCount = extensions.size,
                 onNavigate = openDestination,
                 onVpnClick = {
-                    afterDismiss { viewModel.triggerInstalledExtensionAction(MidoriVpnFeature.EXTENSION_ID) }
+                    afterDismiss {
+                        viewModel.openMidoriVpn { applicationViewModel.showSnackbar(vpnOpenFailed) }
+                    }
                 },
                 onSetDefault = { afterDismiss { defaultLauncher.launch(defaultBrowser.requestIntent()) } },
                 onDismissDefault = { defaultPromptDismissed = true },

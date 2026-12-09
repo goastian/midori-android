@@ -27,6 +27,7 @@ import org.midorinext.android.newtab.migration.LegacyHomeMigration
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -88,6 +89,7 @@ class BrowserScreenViewModel @Inject constructor(
     private val desktopHostFilter: DesktopHostFilter,
     private val contentBlocking: NativeContentBlockingFeature,
     private val legacyHomeMigration: LegacyHomeMigration,
+    private val midoriVpnFeature: MidoriVpnFeature,
     internal val liteMode: LiteMode,
 ): ViewModel() {
     private val bookmarksRepository by lazy { bookmarksRepositoryProvider.get() }
@@ -478,16 +480,13 @@ class BrowserScreenViewModel @Inject constructor(
         }
     }
 
-    val isMidoriVpnActionAvailable = store.flow()
-        .map { state ->
-            val extension = state.extensions[MidoriVpnFeature.EXTENSION_ID]
-            extension?.enabled == true && extension.browserAction?.enabled != false
-        }
+    val isMidoriVpnEnabled = store.flow()
+        .map { it.extensions[MidoriVpnFeature.EXTENSION_ID]?.enabled != false }
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = false,
+            initialValue = true,
         )
 
     var showFindInPage by mutableStateOf(false)
@@ -806,12 +805,22 @@ class BrowserScreenViewModel @Inject constructor(
         showFindInPage = show
     }
 
-    fun triggerInstalledExtensionAction(extensionId: String) {
-        viewModelScope.launch(Dispatchers.Main) {
-            val extension = store.state.extensions[extensionId] ?: return@launch
-            val action = extension.browserAction
-            if (extension.enabled && action?.enabled != false) {
-                action?.onClick?.invoke()
+    private var openingMidoriVpn: Job? = null
+
+    fun openMidoriVpn(onError: () -> Unit) {
+        if (openingMidoriVpn?.isActive == true) return
+        val privateMode = store.state.selectedTab?.content?.private == true
+        openingMidoriVpn = viewModelScope.launch {
+            val url = midoriVpnFeature.popupUrl(privateMode)
+            if (url == null) {
+                onError()
+                return@launch
+            }
+            val existing = store.state.tabs.firstOrNull { it.content.private == privateMode && it.content.url == url }
+            if (existing == null) {
+                tabsUseCases.addTab(url = url, private = privateMode)
+            } else {
+                tabsUseCases.selectTab(existing.id)
             }
         }
     }
