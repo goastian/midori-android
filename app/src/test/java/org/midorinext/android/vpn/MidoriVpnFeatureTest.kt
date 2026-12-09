@@ -27,7 +27,7 @@ class MidoriVpnFeatureTest {
         assertFalse(manifest.getJSONObject("background").has("persistent"))
         assertTrue(manifest.getJSONObject("content_security_policy").getString("extension_pages").isNotBlank())
         assertEquals(manifest.getString("version"), metadata.getString("version"))
-        assertEquals(2, metadata.getInt("compatibilityRevision"))
+        assertEquals(3, metadata.getInt("compatibilityRevision"))
         assertEquals(
             "${metadata.getString("sourceVersion")}.${metadata.getInt("compatibilityRevision")}",
             metadata.getString("version"),
@@ -51,6 +51,10 @@ class MidoriVpnFeatureTest {
         val background = asset("background.js").readText()
         assertTrue(background.contains(Regex("""proxy\??\.onRequest""")))
         assertTrue(asset(MidoriVpnFeature.POPUP_PATH).readText().contains("<title>MidoriVPN</title>"))
+        assertTrue(
+            asset(MidoriVpnFeature.POPUP_PATH).readText()
+                .contains("midori-android-compact-popup"),
+        )
         assertTrue(asset("icons/icon64.png").isFile)
         assertTrue(asset("LICENSE.upstream").readText().contains("GNU AFFERO GENERAL PUBLIC LICENSE"))
         assertFalse(manifest.toString().contains("ten - VPN"))

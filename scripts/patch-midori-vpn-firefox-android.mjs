@@ -9,7 +9,7 @@ if (!directory || !fs.existsSync(directory) || !fs.statSync(directory).isDirecto
 }
 const extensionRoot = path.resolve(directory);
 
-const ANDROID_COMPATIBILITY_REVISION = 2;
+const ANDROID_COMPATIBILITY_REVISION = 3;
 const MIDORI_VPN_EXTENSION_ID = 'midorivpn@astian.org';
 
 const manifestPath = path.join(extensionRoot, 'manifest.json');
@@ -43,12 +43,36 @@ delete manifest.sidebar_action;
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 const popupPath = path.join(extensionRoot, 'popup.html');
-const popup = fs.readFileSync(popupPath, 'utf8');
+let popup = fs.readFileSync(popupPath, 'utf8');
 const [title] = popup.match(/<title>[^<]*<\/title>/g) ?? [];
 if (title === '<title>ten - VPN</title>') {
-  fs.writeFileSync(popupPath, popup.replace(title, '<title>MidoriVPN</title>'));
+  popup = popup.replace(title, '<title>MidoriVPN</title>');
 } else if (title !== '<title>MidoriVPN</title>') {
   throw new Error('Unexpected MidoriVPN popup title');
 }
+
+// The popup is opened as a full tab on Android. Cap its height at the
+// desktop popup height instead of stretching it to the full viewport
+// (100dvh pushed the primary actions to the bottom edge, under the
+// browser toolbar, on short screens) and slightly reduce the hero.
+const COMPACT_POPUP_STYLE_ID = 'midori-android-compact-popup';
+if (!popup.includes(`id="${COMPACT_POPUP_STYLE_ID}"`)) {
+  const compactStyle =
+    `<style id="${COMPACT_POPUP_STYLE_ID}">` +
+    '@media screen and (min-width:360px) and (pointer:coarse){' +
+    'html,body,#App{min-height:min(var(--popup-height),100dvh)!important}' +
+    '.containerApp{height:auto!important;min-height:min(var(--popup-height),100dvh)!important}' +
+    '.home-container{height:auto!important;min-height:min(var(--popup-height),100dvh)!important;gap:.5rem!important;padding:1rem .9rem .9rem!important}' +
+    '.home-container .hero{gap:.55rem!important}' +
+    '.home-container .shield-logo{width:72px!important;height:72px!important}' +
+    '.main-container{min-height:min(var(--popup-height),100dvh)!important}' +
+    '.control-wrapper{width:min(112px,100%)!important}' +
+    '}</style>';
+  if (!popup.includes('</head>')) {
+    throw new Error('Unexpected MidoriVPN popup without a head element');
+  }
+  popup = popup.replace('</head>', `${compactStyle}</head>`);
+}
+fs.writeFileSync(popupPath, popup);
 
 console.log(`Patched MidoriVPN ${sourceVersion} for Android as ${manifest.version}`);

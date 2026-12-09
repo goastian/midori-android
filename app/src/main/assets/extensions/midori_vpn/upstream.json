@@ -1,9 +1,9 @@
 {
   "sourceRepository": "https://github.com/goastian/midorivpn-extension",
   "sourceVersion": "1.9.9",
-  "version": "1.9.9.2",
-  "compatibilityRevision": 2,
-  "bundleSha256": "dff2e0a2bdf144f8d61879f69e2fc6d23b7cd2d0786b07fc364b7d8ea0e62296",
+  "version": "1.9.9.3",
+  "compatibilityRevision": 3,
+  "bundleSha256": "a2e9ff79e7beb0fd74d8cab2ff0a34013238a5ccca933d6afaca14377501fc82",
   "release": {
     "tag": "v1.9.9",
     "url": "https://github.com/goastian/midorivpn-extension/releases/tag/v1.9.9",
