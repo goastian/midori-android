@@ -32,7 +32,7 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://vpn.astian.org https://de.vpn.astian.org https://accounts.astian.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://vpn.astian.org https://accounts.astian.org https://vpn.astian.org:*/.well-known/midorivpn/edge-health https://*.vpn.astian.org:*/.well-known/midorivpn/edge-health; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
   },
   "icons": {
     "16": "icons/icon16.png",
@@ -41,7 +41,7 @@
     "64": "icons/icon64.png",
     "128": "icons/icon128.png"
   },
-  "version": "1.9.9.2.4",
+  "version": "1.9.9.3.4",
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
