@@ -12,23 +12,33 @@ const MidoriResponses = (() => {
   let replacementHosts = new Set();
   let worker;
   let workerTask;
+  let workerReady = false;
+  let htmlReady = false;
+  let htmlRequested = false;
 
-  function startWorker() {
-    if (worker) return true;
+  function startWorker(prepareHtml = false) {
     try {
-      const instance = new Worker(browser.runtime.getURL("response-worker.js"));
-      worker = instance;
-      instance.onmessage = ({ data }) => {
-        if (worker !== instance) return;
-        const finish = workerTask;
-        workerTask = null;
-        finish?.(data instanceof ArrayBuffer && data.byteLength <= maxBytes ? data : null);
-      };
-      instance.onerror = event => {
-        if (worker !== instance) return;
-        console.warn("Midori could not run the response worker", event.message);
-        resetWorker();
-      };
+      if (!worker) {
+        const instance = new Worker(browser.runtime.getURL("response-worker.js"));
+        worker = instance;
+        instance.onmessage = ({ data }) => {
+          if (worker !== instance) return;
+          if (data === "ready") { workerReady = true; return; }
+          if (data === "html-ready") { htmlReady = true; return; }
+          const finish = workerTask;
+          workerTask = null;
+          finish?.(data instanceof ArrayBuffer && data.byteLength <= maxBytes ? data : null);
+        };
+        instance.onerror = event => {
+          if (worker !== instance) return;
+          console.warn("Midori could not run the response worker", event.message);
+          resetWorker();
+        };
+      }
+      if (prepareHtml && !htmlRequested) {
+        htmlRequested = true;
+        worker.postMessage({ prepareHtml: true });
+      }
       return true;
     } catch (error) {
       console.warn("Midori could not create the response worker", String(error));
@@ -37,7 +47,7 @@ const MidoriResponses = (() => {
   }
 
   function transform(body, html, replace, complete) {
-    if (workerTask || !startWorker()) return false;
+    if (workerTask || !workerReady || (html && !htmlReady)) return false;
     try {
       const timer = setTimeout(resetWorker, transformTimeoutMs);
       workerTask = result => {
@@ -55,13 +65,15 @@ const MidoriResponses = (() => {
   function resetWorker() {
     worker?.terminate();
     worker = null;
+    workerReady = false;
+    htmlReady = false;
+    htmlRequested = false;
     const finish = workerTask;
     workerTask = null;
     finish?.(null);
   }
 
   function attach(id, entry, selection = null) {
-    entry.trace("attach", Boolean(selection));
     if (activeStreams >= maxStreams) return;
     let stream;
     try {
@@ -91,7 +103,6 @@ const MidoriResponses = (() => {
 
     function finish(output, latest) {
       if (!release()) return;
-      entry.trace("finish", output?.byteLength, size, stopped, stream.status);
       try {
         if (output !== null) {
           stream.write(output);
@@ -111,7 +122,6 @@ const MidoriResponses = (() => {
     }
 
     function bypass() {
-      entry.trace("bypass", started, Boolean(selection), stream.status);
       if (started) {
         finish(null);
       } else if (release()) {
@@ -127,11 +137,9 @@ const MidoriResponses = (() => {
     };
     stream.onstart = () => {
       started = true;
-      entry.trace("start", Boolean(selection), entry.current(), stream.status);
       if (!selection || !entry.current()) finish(null);
     };
     stream.ondata = ({ data }) => {
-      entry.trace("data", data.byteLength);
       if (done) return;
       if (!selection || !entry.current() || size + data.byteLength > maxBytes || chunks.length >= 128) {
         finish(null, data);
@@ -145,7 +153,6 @@ const MidoriResponses = (() => {
       size += data.byteLength;
     };
     stream.onstop = () => {
-      entry.trace("stop", size);
       stopped = true;
       if (done) return;
       clearTimeout(bufferTimer);
@@ -178,13 +185,10 @@ const MidoriResponses = (() => {
       while (host && !replacementHosts.has(host)) host = host.includes(".") ? host.slice(host.indexOf(".") + 1) : "";
       if (!host) return;
     }
-    const trace = (...args) => {
-      if (details.url.startsWith("http://127.0.0.1:")) console.warn("Midori response probe", details.type, id, ...args);
-    };
     const canFilter = details.method === "GET" && (decision.response?.html?.length || decision.response?.replace?.length);
-    trace("tracked", details.method, JSON.stringify(decision.response));
-    const entry = { decision, current, trace, tabId: details.tabId, canFilter, headersPending: true, body: null };
+    const entry = { decision, current, tabId: details.tabId, canFilter, headersPending: true, body: null };
     entries.set(id, entry);
+    if (canFilter) startWorker(Boolean(decision.response.html?.length));
     if (canFilter && details.type === "script") {
       attach(id, entry);
     }
@@ -220,8 +224,7 @@ const MidoriResponses = (() => {
     const original = details.responseHeaders || [];
     const headers = new Map(original.map(header => [header.name.toLowerCase(), header.value]));
     const selection = entry.canFilter && selectBody(details, headers, response);
-    entry.trace("headers", details.statusCode, headers.get("content-type"), headers.get("content-length"), JSON.stringify(selection));
-    if (selection && startWorker()) {
+    if (selection && startWorker(Boolean(selection.html?.length))) {
       if (entry.body) entry.body.select(selection);
       else if (details.type !== "script") attach(details.requestId, entry, selection);
     } else entry.body?.cancel();
@@ -231,7 +234,6 @@ const MidoriResponses = (() => {
     if (details.statusCode >= 200 && details.statusCode < 300) {
       for (const name of response?.removeHeaders || []) if (headersAllowed.has(name) && headers.has(name)) names.add(name);
     }
-    if (selection && entry.body && headers.has("content-length")) names.add("content-length");
     if (!names.size && !csp) return {};
     const responseHeaders = original.filter(header => !names.has(header.name.toLowerCase()));
     if (csp) responseHeaders.push({ name: "Content-Security-Policy", value: csp });

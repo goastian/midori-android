@@ -94,10 +94,7 @@ function scriptSelector(rule) {
 function removeScripts(text, rules) {
   const selectors = rules.map(scriptSelector).filter(Boolean);
   if (!selectors.length || !/<script[\s/>]/i.test(text)) return text;
-  if (!parserLoaded) {
-    importScripts("vendor/parse5.js");
-    parserLoaded = true;
-  }
+  loadParser();
   const document = MidoriHtmlParser.parse(text, { sourceCodeLocationInfo: true, scriptingEnabled: true });
   const ranges = [];
   const nodes = [document];
@@ -121,7 +118,18 @@ function removeScripts(text, rules) {
   return result.join("");
 }
 
-self.onmessage = ({ data: { body, html, replace, maxBytes } }) => {
+function loadParser() {
+  if (parserLoaded) return;
+  importScripts("vendor/parse5.js");
+  parserLoaded = true;
+}
+
+self.onmessage = ({ data: { body, html, replace, maxBytes, prepareHtml } }) => {
+  if (prepareHtml) {
+    loadParser();
+    self.postMessage("html-ready");
+    return;
+  }
   try {
     const original = decoder.decode(body);
     let text = original;
@@ -137,3 +145,4 @@ self.onmessage = ({ data: { body, html, replace, maxBytes } }) => {
   } catch {}
   self.postMessage(null);
 };
+self.postMessage("ready");

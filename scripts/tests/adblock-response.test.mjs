@@ -65,7 +65,14 @@ test('document streams attach after the headers and send transformed bytes to Ge
   const finished = encoder.encode('<p>Artículo</p>').buffer;
   const context = vm.createContext({ browser: { runtime: { getURL: url => url },
     webRequest: { filterResponseData: () => stream } }, ArrayBuffer,
-    Worker: class { postMessage() { this.onmessage({ data: finished }); } },
+    Worker: class {
+      postMessage(message) {
+        if (message.prepareHtml) {
+          this.onmessage({ data: 'ready' });
+          this.onmessage({ data: 'html-ready' });
+        } else this.onmessage({ data: finished });
+      }
+    },
     setTimeout: () => 0, clearTimeout() {} });
   vm.runInContext(readFileSync(new URL('response-filtering.js', assets), 'utf8'), context);
   const responses = vm.runInContext('MidoriResponses', context);

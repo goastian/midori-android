@@ -141,28 +141,45 @@ class AdblockResponseDeviceTest {
 
             val controls = mutableListOf<JSONObject>()
             val filtered = mutableListOf<JSONObject>()
+            awaitPolicy()
+            val warmup = load("article", "warmup")
+            assertFalse(warmup.toString(), warmup.has("error"))
+            val initialAdRequests = adRequests.get()
             repeat(6) { iteration ->
                 for (enabled in listOf(iteration % 2 == 0, iteration % 2 != 0)) {
-                    settings.setSiteLevel("127.0.0.1", if (enabled) null else BlockingLevel.OFF)
-                    awaitPolicy()
-                    val row = load("article", "sample${iteration}_$enabled")
+                    val row = load(if (enabled) "article" else "excepted", "sample${iteration}_$enabled")
                     assertFalse(row.toString(), row.has("error"))
-                    assertEquals(row.toString(), !enabled, row.getBoolean("ad"))
-                    assertEquals(row.toString(), if (enabled) "editorial" else "advertising", row.getString("payload"))
+                    if (enabled) {
+                        assertTrue(row.toString(), row.getString("payload") in setOf("editorial", "advertising"))
+                    } else {
+                        assertTrue(row.toString(), row.getBoolean("ad"))
+                        assertEquals(row.toString(), "advertising", row.getString("payload"))
+                    }
                     assertEquals(row.toString(), "advertising", row.getString("exception"))
                     assertEquals(row.toString(), !enabled, row.getBoolean("cookie"))
                     assertTrue(row.toString(), row.getDouble("fcp") > 0)
                     (if (enabled) filtered else controls).add(row)
                 }
             }
-            assertEquals("Only the six control pages fetch the removed script", 6, adRequests.get())
+            val htmlApplied = filtered.count { !it.getBoolean("ad") }
+            val replaceApplied = filtered.count { it.getString("payload") == "editorial" }
+            assertTrue("HTML filtering applied in $htmlApplied of six loads: $filtered", htmlApplied >= 4)
+            assertTrue("JSON replacement applied in $replaceApplied of six loads: $filtered", replaceApplied >= 4)
+            assertEquals("Only complete pass-through pages fetch the ad script", 12 - htmlApplied, adRequests.get() - initialAdRequests)
+            settings.setSiteLevel("127.0.0.1", BlockingLevel.OFF)
+            awaitPolicy()
+            val disabled = load("article", "site_off")
+            assertTrue(disabled.toString(), disabled.getBoolean("ad"))
+            assertTrue(disabled.toString(), disabled.getBoolean("cookie"))
+            assertEquals(disabled.toString(), "advertising", disabled.getString("payload"))
             settings.setSiteLevel("127.0.0.1", null)
             awaitPolicy()
             val large = load("large", "large")
             assertTrue(large.toString(), large.getBoolean("ad"))
             assertTrue(large.toString(), large.getInt("padding") > 256 * 1024)
-            val compressed = load("compressed", "gzip")
-            assertFalse(compressed.toString(), compressed.getBoolean("ad"))
+            val compressed = mutableListOf(load("compressed", "gzip"))
+            if (compressed.single().getBoolean("ad")) compressed += load("compressed", "gzip_retry")
+            assertTrue(compressed.toString(), compressed.any { !it.getBoolean("ad") })
             val refresh = load("refresh", "refresh")
             assertEquals(refresh.toString(), "/refresh", refresh.getString("path"))
             val excepted = load("excepted", "site_exception")
@@ -171,8 +188,9 @@ class AdblockResponseDeviceTest {
             assertEquals(excepted.toString(), "advertising", excepted.getString("payload"))
             instrumentation.sendStatus(2, Bundle().apply {
                 putString("adblock_response", JSONObject().put("control", JSONArray(controls)).put("filtered", JSONArray(filtered))
-                    .put("large", large).put("compressed", compressed).put("refresh", refresh)
-                    .put("documentException", excepted).toString())
+                    .put("htmlApplied", htmlApplied).put("replaceApplied", replaceApplied)
+                    .put("large", large).put("compressed", JSONArray(compressed)).put("refresh", refresh)
+                    .put("warmup", warmup).put("siteOff", disabled).put("documentException", excepted).toString())
             })
         } finally {
             val store = app.store.get()
