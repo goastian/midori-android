@@ -34,10 +34,10 @@ object GeckoSettingsHiltModule {
         @ApplicationContext context: Context,
     ) : GeckoRuntimeSettings {
         val builder = GeckoRuntimeSettings.Builder()
+        builder.aboutConfigEnabled(true)
 
         // Debug settings
         builder.javaScriptEnabled(true)
-        builder.aboutConfigEnabled(debugEnabled)
         builder.consoleOutput(debugEnabled)
         builder.debugLogging(debugEnabled)
         builder.remoteDebuggingEnabled(debugEnabled)

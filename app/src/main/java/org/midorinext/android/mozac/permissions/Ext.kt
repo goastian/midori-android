@@ -76,6 +76,12 @@ internal fun updateSitePermissionsStatus(
         is Permission.ContentCrossOriginStorageAccess -> {
             sitePermissions.copy(crossOriginStorageAccess = status)
         }
+        is Permission.ContentLocalDeviceAccess -> {
+            sitePermissions.copy(localDeviceAccess = status)
+        }
+        is Permission.ContentLocalNetworkAccess -> {
+            sitePermissions.copy(localNetworkAccess = status)
+        }
         else ->
             throw InvalidParameterException("$permission is not a valid permission.")
     }
@@ -94,6 +100,8 @@ internal fun Permission.isSupported(): Boolean {
         is Permission.ContentVideoCamera, is Permission.ContentVideoCapture,
         is Permission.ContentAutoPlayAudible, is Permission.ContentAutoPlayInaudible,
         is Permission.ContentMediaKeySystemAccess,
+        is Permission.ContentLocalDeviceAccess,
+        is Permission.ContentLocalNetworkAccess,
         -> true
         else -> false
     }
@@ -151,6 +159,12 @@ internal fun PermissionRequest.doNotAskAgain(permissionFromStore: SitePermission
             is Permission.ContentCrossOriginStorageAccess -> {
                 permissionFromStore.crossOriginStorageAccess.doNotAskAgain()
             }
+            is Permission.ContentLocalDeviceAccess -> {
+                permissionFromStore.localDeviceAccess.doNotAskAgain()
+            }
+            is Permission.ContentLocalNetworkAccess -> {
+                permissionFromStore.localNetworkAccess.doNotAskAgain()
+            }
             else -> false
         }
     }
@@ -188,6 +202,12 @@ private fun isPermissionGranted(
         }
         is Permission.ContentCrossOriginStorageAccess -> {
             permissionFromStorage.crossOriginStorageAccess.isAllowed()
+        }
+        is Permission.ContentLocalDeviceAccess -> {
+            permissionFromStorage.localDeviceAccess.isAllowed()
+        }
+        is Permission.ContentLocalNetworkAccess -> {
+            permissionFromStorage.localNetworkAccess.isAllowed()
         }
         is Permission.ContentMediaKeySystemAccess -> {
             permissionFromStorage.mediaKeySystemAccess.isAllowed()

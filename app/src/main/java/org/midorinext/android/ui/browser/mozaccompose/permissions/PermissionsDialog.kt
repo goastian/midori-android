@@ -87,6 +87,19 @@ fun PermissionsDialog(
                         R.string.mozac_feature_sitepermissions_storage_access_message,
                         R.string.mozac_feature_sitepermissions_storage_access_not_allow,
                     )
+
+                    is Permission.ContentLocalDeviceAccess -> PermissionsDialogDisplayData(
+                        R.string.mozac_feature_sitepermissions_local_device_access_title,
+                        iconsR.drawable.mozac_ic_device_desktop_24,
+                        noText = R.string.mozac_feature_sitepermissions_block,
+                    )
+
+                    is Permission.ContentLocalNetworkAccess -> PermissionsDialogDisplayData(
+                        R.string.mozac_feature_sitepermissions_local_network_access_title,
+                        iconsR.drawable.mozac_ic_local_network_24,
+                        noText = R.string.mozac_feature_sitepermissions_block,
+                    )
+
                     else -> throw InvalidParameterException("$permission is not a valid permission.")
                 }
             }
