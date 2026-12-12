@@ -1,16 +1,16 @@
 [
   {
     "name": "adblock",
-    "version": "0.13.3",
+    "version": "0.13.7",
     "license": "MPL-2.0",
     "repository": "https://github.com/brave/adblock-rust/",
     "authors": [
       "Anton Lazarev <alazarev@brave.com>",
       "Andrius Aucinas"
     ],
-    "source": "git+https://github.com/brave/adblock-rust?rev=6028a6d5735f1e81346eeef73c194c7240035248#6028a6d5735f1e81346eeef73c194c7240035248",
+    "source": "registry+https://github.com/rust-lang/crates.io-index",
     "files": [
-      "adblock-0.13.3/LICENSE"
+      "adblock-0.13.7/LICENSE"
     ]
   },
   {
@@ -57,7 +57,7 @@
   },
   {
     "name": "base64",
-    "version": "0.22.1",
+    "version": "0.23.1",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/marshallpierce/rust-base64",
     "authors": [
@@ -65,8 +65,8 @@
     ],
     "source": "registry+https://github.com/rust-lang/crates.io-index",
     "files": [
-      "base64-0.22.1/LICENSE-APACHE",
-      "base64-0.22.1/LICENSE-MIT"
+      "base64-0.23.1/LICENSE-APACHE",
+      "base64-0.23.1/LICENSE-MIT"
     ]
   },
   {
@@ -838,7 +838,7 @@
   },
   {
     "name": "serde",
-    "version": "1.0.229",
+    "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/serde-rs/serde",
     "authors": [
@@ -847,13 +847,13 @@
     ],
     "source": "registry+https://github.com/rust-lang/crates.io-index",
     "files": [
-      "serde-1.0.229/LICENSE-APACHE",
-      "serde-1.0.229/LICENSE-MIT"
+      "serde-1.0.230/LICENSE-APACHE",
+      "serde-1.0.230/LICENSE-MIT"
     ]
   },
   {
     "name": "serde_core",
-    "version": "1.0.229",
+    "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/serde-rs/serde",
     "authors": [
@@ -862,13 +862,13 @@
     ],
     "source": "registry+https://github.com/rust-lang/crates.io-index",
     "files": [
-      "serde_core-1.0.229/LICENSE-APACHE",
-      "serde_core-1.0.229/LICENSE-MIT"
+      "serde_core-1.0.230/LICENSE-APACHE",
+      "serde_core-1.0.230/LICENSE-MIT"
     ]
   },
   {
     "name": "serde_derive",
-    "version": "1.0.229",
+    "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/serde-rs/serde",
     "authors": [
@@ -877,8 +877,8 @@
     ],
     "source": "registry+https://github.com/rust-lang/crates.io-index",
     "files": [
-      "serde_derive-1.0.229/LICENSE-APACHE",
-      "serde_derive-1.0.229/LICENSE-MIT"
+      "serde_derive-1.0.230/LICENSE-APACHE",
+      "serde_derive-1.0.230/LICENSE-MIT"
     ]
   },
   {

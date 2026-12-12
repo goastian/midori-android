@@ -71,7 +71,7 @@ internal class RustFilterEngine private constructor(private val handle: Long) : 
     override fun close() = RustAdblock.release(handle)
 
     companion object {
-        const val REVISION = "6028a6d5735f1e81346eeef73c194c7240035248"
+        const val REVISION = "fe960fbf5485b9f266e5a7f64973aadbd430c60c"
 
         fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
 

@@ -1,7 +1,7 @@
 # Midori Android Native Engine
 
-The JNI adapter uses `brave/adblock-rust` version 0.13.3, revision
-`6028a6d5735f1e81346eeef73c194c7240035248`, which is also pinned in `Cargo.lock`.
+The JNI adapter uses the `brave/adblock-rust` 0.13.7 crate published from revision
+`fe960fbf5485b9f266e5a7f64973aadbd430c60c`. Its version and checksum are pinned in `Cargo.lock`.
 The Rust library is independent of Chromium. GeckoView implements its decisions
 via Midori’s internal extension.
 

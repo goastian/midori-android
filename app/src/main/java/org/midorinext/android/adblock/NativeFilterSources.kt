@@ -220,13 +220,21 @@ class NativeFilterSources @Inject constructor(
         return ActivityManager.MemoryInfo().also(manager::getMemoryInfo).lowMemory
     }
 
+    private val engineCacheDirectory by lazy { File(context.cacheDir, "adblock-rust").apply { mkdirs() } }
+    private val hadObsoleteEngineCache by lazy {
+        engineCacheDirectory.listFiles().orEmpty().any {
+            it.extension == "dat" && !it.name.startsWith(ENGINE_CACHE_PREFIX)
+        }
+    }
+
     private fun loadEngine(lists: List<EngineList>): RustFilterEngine {
         val fingerprint = RustFilterEngine.fingerprint(lists, redirectResourcesSha256)
-        val directory = File(context.cacheDir, "adblock-rust").apply { mkdirs() }
-        val file = File(directory, "$ENGINE_CACHE_PREFIX$fingerprint.dat")
-        if (file.exists()) runCatching { RustFilterEngine.restoreFile(file, redirectResources) }
+        val file = File(engineCacheDirectory, "$ENGINE_CACHE_PREFIX$fingerprint.dat")
+        val hadObsoleteCache = hadObsoleteEngineCache
+        val hadCache = file.exists()
+        if (hadCache) runCatching { RustFilterEngine.restoreFile(file, redirectResources) }
             .onSuccess { return it }.onFailure { file.delete() }
-        if (copyAsset("adblock/compiled/rust/$fingerprint.dat", file)) {
+        if (!hadCache && !hadObsoleteCache && copyAsset("adblock/compiled/rust/$fingerprint.dat", file)) {
             runCatching { RustFilterEngine.restoreFile(file, redirectResources) }
                 .onSuccess { return it }.onFailure { file.delete() }
         }
@@ -235,12 +243,15 @@ class NativeFilterSources @Inject constructor(
         runCatching {
             engine.serializeTo(temporary)
             require(temporary.renameTo(file))
+            val entries = engineCacheDirectory.listFiles().orEmpty().filter { it != file && it.extension == "dat" }
+            val (current, obsolete) = entries.partition { it.name.startsWith(ENGINE_CACHE_PREFIX) }
+            obsolete.forEach { it.delete() }
+            current.sortedByDescending { it.lastModified() }
+                .drop(ENGINE_CACHE_ENTRIES - 1).forEach { it.delete() }
         }.onFailure {
             temporary.delete()
             Log.w(TAG, "Could not cache Rust filters", it)
         }
-        directory.listFiles().orEmpty().filter { it != file && it.name.endsWith(".dat") }
-            .sortedByDescending { it.lastModified() }.drop(ENGINE_CACHE_ENTRIES - 1).forEach { it.delete() }
         return engine
     }
 
@@ -695,7 +706,7 @@ class NativeFilterSources @Inject constructor(
         const val MAX_SOURCE_BYTES = 20_000_000L
         const val UPDATE_INTERVAL_MS = 4L * 24 * 60 * 60 * 1000
         const val RETRY_INTERVAL_MS = 60L * 60 * 1000
-        const val ENGINE_CACHE_PREFIX = "v2-"
+        const val ENGINE_CACHE_PREFIX = "v3-"
         const val ENGINE_CACHE_ENTRIES = 2
     }
 }

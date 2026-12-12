@@ -14,20 +14,83 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
-import org.junit.Before
 import org.midorinext.android.adblock.*
 
 class AdblockLifecycleDeviceTest {
-    @Before
-    fun initializeBrowser() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val app = instrumentation.targetContext.applicationContext as MidoriApplication
-        instrumentation.runOnMainSync { app.initializeBrowser("adblock_lifecycle_test") }
+    @Test
+    fun destinationRulesSurviveLegacyAndCorruptCaches(): Unit = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MidoriApplication
+        val directory = File(app.cacheDir, "adblock-destination-test-${System.nanoTime()}").apply { mkdirs() }
+        val preferenceKeys = mutableSetOf<String>()
+        val context = object : ContextWrapper(app) {
+            override fun getFilesDir() = File(directory, "files").apply { mkdirs() }
+            override fun getCacheDir() = File(directory, "cache").apply { mkdirs() }
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val key = "${directory.name}-$name"
+                preferenceKeys.add(key)
+                return app.getSharedPreferences(key, mode)
+            }
+        }
+        val settings = AdBlockSettings(context)
+        settings.current.officialEnabled.forEach { settings.setOfficialEnabled(it, false) }
+        settings.setLevel(BlockingLevel.TRACKERS_AND_ADS)
+        val source = "https://destination.fixture.invalid/list"
+        val raw = File(File(context.filesDir, "adblock-sources").apply { mkdirs() },
+            "${RustFilterEngine.sha256(source.toByteArray())}.txt")
+        raw.writeText(
+            "/destination-probe${'$'}script,to=target.example|~excluded.target.example\n" +
+                "@@/destination-probe${'$'}script,to=allowed.target.example\n"
+        )
+        assertTrue(settings.addSource(source, tracker = true))
+        settings.sourceUpdated(source, System.currentTimeMillis())
+        context.getSharedPreferences("native_adblock_http", Context.MODE_PRIVATE).edit().putInt("format_version", 3).commit()
+        val cache = File(context.cacheDir, "adblock-rust").apply { mkdirs() }
+        val legacy = File(cache, "v2-previous-engine.dat").apply { writeText("previous engine revision") }
+        var damagedSnapshot: ByteArray? = null
+        try {
+            repeat(2) { phase ->
+                val sources = NativeFilterSources(context, settings, app.memoryBudget)
+                try {
+                    withTimeout(30_000) { sources.ready.await() }
+                    val cases = mapOf(
+                        "target.example" to true,
+                        "cdn.target.example" to true,
+                        "excluded.target.example" to false,
+                        "allowed.target.example" to false,
+                        "unrelated.example" to false,
+                    )
+                    for ((host, blocked) in cases) {
+                        val result = sources.networkDecision(
+                            settings.current, BlockingLevel.TRACKERS_AND_ADS,
+                            "https://$host/destination-probe.js", "https://publisher.example/", "script",
+                        )
+                        assertEquals("Phase $phase: $host", blocked, result.optBoolean("cancel"))
+                    }
+                } finally {
+                    sources.close()
+                }
+                assertFalse("The obsolete cache is discarded", legacy.exists())
+                val snapshot = cache.listFiles().orEmpty().single { it.extension == "dat" }
+                if (phase == 0) {
+                    val damaged = snapshot.readBytes()
+                    damaged[damaged.lastIndex] = (damaged.last().toInt() xor 1).toByte()
+                    snapshot.writeBytes(damaged)
+                    damagedSnapshot = damaged
+                } else {
+                    assertFalse("The damaged cache is replaced", snapshot.readBytes().contentEquals(damagedSnapshot))
+                }
+            }
+        } finally {
+            directory.deleteRecursively()
+            preferenceKeys.forEach { app.deleteSharedPreferences(it) }
+        }
     }
 
     @Test
     fun fiftyCyclesReleaseUnneededEnginesAndPreserveSiteOverrides(): Unit = runBlocking {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MidoriApplication
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as MidoriApplication
+        instrumentation.runOnMainSync { app.initializeBrowser("adblock_lifecycle_test", restoreSession = true) }
         val feature = app.nativeContentBlockingFeature.get()
         withTimeout(120_000) { feature.ready.await() }
         val directory = File(app.cacheDir, "adblock-lifecycle-test").apply { mkdirs() }
