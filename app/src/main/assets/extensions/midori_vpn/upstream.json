@@ -1,16 +1,16 @@
 {
   "sourceRepository": "https://github.com/goastian/midorivpn-extension",
-  "sourceVersion": "1.9.9.4",
-  "version": "1.9.9.4.4",
+  "sourceVersion": "1.9.9.5",
+  "version": "1.9.9.5.4",
   "compatibilityRevision": 4,
-  "bundleSha256": "29bd83f4813d01c4dcf4470e96154a3636cb9d585b47e857aaf57e2072dd7c09",
+  "bundleSha256": "b86a42685d27daec883dcef798e7eb1e0c8670632f609f7a8895bbf478ebb34c",
   "release": {
-    "tag": "v1.9.9.4",
-    "url": "https://github.com/goastian/midorivpn-extension/releases/tag/v1.9.9.4",
+    "tag": "v1.9.9.5",
+    "url": "https://github.com/goastian/midorivpn-extension/releases/tag/v1.9.9.5",
     "firefoxAsset": {
-      "name": "midorivpn-extension-1.9.9.4-firefox.zip",
-      "url": "https://github.com/goastian/midorivpn-extension/releases/download/v1.9.9.4/midorivpn-extension-1.9.9.4-firefox.zip",
-      "sha256": "2480c99a77838d95c9e01f1cc0ba557abf6ea64974920dba0004d3cede8d2270"
+      "name": "midorivpn-extension-1.9.9.5-firefox.zip",
+      "url": "https://github.com/goastian/midorivpn-extension/releases/download/v1.9.9.5/midorivpn-extension-1.9.9.5-firefox.zip",
+      "sha256": "a77dc4d9a3f73f2995780b398150951bc76efc5ebee0c366c246f0868e9b46f0"
     }
   }
 }

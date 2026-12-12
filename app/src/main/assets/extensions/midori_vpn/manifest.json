@@ -47,7 +47,7 @@
     "64": "icons/icon64.png",
     "128": "icons/icon128.png"
   },
-  "version": "1.9.9.4.4",
+  "version": "1.9.9.5.4",
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
