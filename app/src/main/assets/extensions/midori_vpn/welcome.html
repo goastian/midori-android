@@ -27,12 +27,12 @@
 
       .lang-btn {
         background: #fff;
-        border: 1px solid #dbe4ef;
+        border: 1px solid #d7e5de;
         border-radius: .4rem;
         padding: .28rem .6rem;
         font-size: .78rem;
         font-weight: 600;
-        color: #64748b;
+        color: #415a50;
         cursor: pointer;
         transition: border-color .15s, color .15s;
       }
@@ -43,7 +43,7 @@
         flex: none;
         background: #fff;
         border-radius: 1.25rem;
-        box-shadow: 0 20px 60px rgba(15,23,42,.12);
+        box-shadow: 0 20px 60px rgba(5,41,29,.12);
         max-width: 480px;
         width: 100%;
         padding: 2.5rem 2.5rem 2rem;
@@ -59,21 +59,21 @@
 
       h1 {
         font-size: 1.5rem;
-        color: #0f172a;
+        color: #142c23;
         font-weight: 700;
         margin-bottom: .5rem;
       }
 
       .subtitle {
         font-size: .95rem;
-        color: #64748b;
+        color: #415a50;
         margin-bottom: 2rem;
         line-height: 1.55;
       }
 
       .permission-box {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: #f6faf8;
+        border: 1px solid #d7e5de;
         border-radius: .75rem;
         padding: 1.1rem 1.25rem;
         text-align: left;
@@ -83,7 +83,7 @@
       .permission-box h2 {
         font-size: .9rem;
         font-weight: 600;
-        color: #1e293b;
+        color: #142c23;
         margin-bottom: .75rem;
         display: flex;
         align-items: center;
@@ -98,7 +98,7 @@
         gap: .6rem;
         margin-bottom: .55rem;
         font-size: .85rem;
-        color: #475569;
+        color: #415a50;
         line-height: 1.45;
       }
       .perm-item:last-child { margin-bottom: 0; }
@@ -109,8 +109,8 @@
         display: inline-flex;
         align-items: center;
         gap: .5rem;
-        background: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);
-        color: #fff;
+        background: #03a66a;
+        color: #05291d;
         font-size: 1rem;
         font-weight: 600;
         border: none;
@@ -121,22 +121,24 @@
         width: 100%;
         justify-content: center;
         margin-bottom: .85rem;
-        box-shadow: 0 4px 18px rgba(22,163,74,.35);
+        box-shadow: 0 4px 18px rgba(3,166,106,.35);
       }
-      #btn-grant:hover { background: linear-gradient(135deg, #15803d 0%, #16a34a 100%); box-shadow: 0 6px 24px rgba(22,163,74,.45); }
+      #btn-grant:hover { background: #1eb67c; box-shadow: 0 6px 24px rgba(3,166,106,.45); }
       #btn-grant:active { transform: scale(.98); }
-      #btn-grant:disabled { background: #94a3b8; box-shadow: none; cursor: default; }
+      #btn-grant:disabled { background: #d7e5de; box-shadow: none; cursor: default; }
 
       #btn-skip {
         background: none;
         border: none;
-        color: #94a3b8;
+        color: #415a50;
         font-size: .8rem;
         cursor: pointer;
         text-decoration: underline;
         text-underline-offset: 2px;
       }
-      #btn-skip:hover { color: #64748b; }
+      #btn-skip:hover { color: #006144; }
+
+      :focus-visible { outline: 2px solid #006144; outline-offset: 2px; }
 
       /* ── Desktop client promo banner ──────────────────────────────────── */
       @keyframes pulse-dot {
@@ -183,7 +185,7 @@
         pointer-events: none;
       }
 
-      /* Floating glow orb — azul claro Midori */
+      /* Floating glow orb */
       .desktop-banner::after {
         content: '';
         position: absolute;
@@ -219,7 +221,7 @@
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: #bfefff;
+        background: #b9efda;
         flex-shrink: 0;
         animation: pulse-dot 1.8s ease-in-out infinite;
       }
