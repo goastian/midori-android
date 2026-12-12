@@ -117,9 +117,9 @@ android {
     defaultConfig {
         applicationId "org.midorinext.android"
         minSdk 26
-        targetSdk 36
+        targetSdk 37
         versionCode configuredPlaystoreVersionCode
-        versionName "11.9.6.1"
+        versionName "11.9.6.2"
         buildConfigField "String", "ASTIAN_ADS_URL", '"https://ads.astian.org"'
         buildConfigField "String", "RELEASE_CODENAME", groovy.json.JsonOutput.toJson(
                 readConfigValue("release_codename", "Pillar of Autumn").toString().trim())
