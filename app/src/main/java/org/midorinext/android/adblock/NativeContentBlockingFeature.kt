@@ -360,7 +360,9 @@ class NativeContentBlockingFeature @Inject constructor(
         networkPolicyJob = scope.launch {
             try {
                 sources.prepareEngines(config)
-                val scriptlets = withContext(Dispatchers.Default) { sources.scriptletPolicy(config) }
+                val (scriptlets, replacementHosts) = withContext(Dispatchers.Default) {
+                    sources.scriptletPolicy(config) to sources.replacementHosts().take(512)
+                }
                 if (backgroundPort !== port || key.config != settings.current.networkPolicyConfiguration() || revision != sources.revision.value) return@launch
                 val policyId = ++policySequence
                 if (BuildConfig.DEBUG) Log.d(TAG, "Sending policy $policyId, revision $revision, ${scriptlets.length} characters of scriptlet rules")
@@ -371,6 +373,7 @@ class NativeContentBlockingFeature @Inject constructor(
                         .put("type", "network_policy")
                         .put("level", config.level.name)
                         .put("siteLevels", JSONObject(config.siteLevels.mapValues { it.value.name }))
+                        .put("replacementHosts", JSONArray(replacementHosts))
                         .put("revision", revision).put("policyId", policyId).put("scriptlets", scriptlets))
                     sentNetworkPolicy = key
                 }.onFailure { Log.w(TAG, "Could not update network policy", it) }

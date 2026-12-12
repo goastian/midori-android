@@ -66,6 +66,10 @@ class NativeFilterSources @Inject constructor(
         val trackers: RustFilterEngine?,
     ) {
         val keys = sources.map { it.first }
+        val allResponses = all?.let { ResponseFilterRules(sources.flatMap { it.second.responseRules }) }
+        val trackerResponses = if (trackers === all) allResponses else trackers?.let {
+            ResponseFilterRules(sources.filter { it.first in trackerKeys }.flatMap { it.second.responseRules })
+        }
 
         fun close() {
             all?.close()
@@ -147,12 +151,8 @@ class NativeFilterSources @Inject constructor(
                 for ((key, url, _) in needed) {
                     if (rules[key] != null) continue
                     val official = OfficialFilterCatalog.get(key)
-                    val downloaded = readDownloaded(url)
-                    when {
-                        downloaded != null -> { putRules(key, downloaded); loadedCacheKeys.add(key) }
-                        official?.fallbackAsset != null -> putRules(key, loadBundled(official))
-                        cacheFile(url).exists() -> loadCache(key, url)
-                    }
+                    loadCache(key, url)
+                    if (rules[key] == null && official?.fallbackAsset != null) putRules(key, loadBundled(official))
                 }
                 val active = activeRules(config)
                 val trackerKeys = trackerKeys(config)
@@ -176,8 +176,9 @@ class NativeFilterSources @Inject constructor(
                         else -> loadEngine(active.filter { it.first in trackerKeys }.mapNotNull { it.second.engine })
                     }
                     coroutineContext.ensureActive()
+                    val next = if (needsAll || needsTrackers) EngineSnapshot(active, trackerKeys, all, trackers) else null
                     synchronized(this@NativeFilterSources) {
-                        engineSnapshot = if (needsAll || needsTrackers) EngineSnapshot(active, trackerKeys, all, trackers) else null
+                        engineSnapshot = next
                         if (current?.all !== all && current?.all !== trackers) current?.all?.close()
                         if (current?.trackers !== current?.all && current?.trackers !== all && current?.trackers !== trackers) current?.trackers?.close()
                         val keys = needed.mapTo(hashSetOf()) { it.first }
@@ -270,6 +271,11 @@ class NativeFilterSources @Inject constructor(
         snapshot.keys == activeRules(config).map { it.first } && snapshot.trackerKeys == trackerKeys(config)
 
     @Synchronized
+    internal fun replacementHosts(): Set<String> = engineSnapshot?.let {
+        it.allResponses?.replacementHosts.orEmpty() + it.trackerResponses?.replacementHosts.orEmpty()
+    }.orEmpty()
+
+    @Synchronized
     internal fun networkDecision(config: AdBlockConfiguration, level: BlockingLevel, url: String, source: String,
         type: String, method: String = "GET", document: String = source): JSONObject {
         val snapshot = engineSnapshot
@@ -285,7 +291,18 @@ class NativeFilterSources @Inject constructor(
         val snapshot = engineSnapshot
         if (snapshot != null && servesConfiguration(snapshot, config)) {
             val engine = if (level == BlockingLevel.TRACKERS) snapshot.trackers else snapshot.all
-            if (engine != null) return engine.queryBatch(requests)
+            if (engine != null) {
+                val responseRules = if (level == BlockingLevel.TRACKERS) snapshot.trackerResponses else snapshot.allResponses
+                if (responseRules?.hasRules != true) return engine.queryBatch(requests)
+                requests.forEach { it.put("responseFiltering", true) }
+                return engine.queryBatch(requests).also { decisions ->
+                    decisions.forEachIndexed { index, answer ->
+                        responseRules.decision(requests[index], answer)?.let { answer.put("response", it) }
+                        answer.remove("documentException")
+                        answer.remove("thirdParty")
+                    }
+                }
+            }
         }
         return requests.map { JSONObject().put("cancel", true).put("saturated", true) }
     }
@@ -522,13 +539,6 @@ class NativeFilterSources @Inject constructor(
                     Log.w(TAG, "Ignoring invalid filter cache $key", it)
                 }
             }
-    }
-
-    /** The newer downloaded copy of a bundled list, when its compiled cache is intact; avoids parsing both copies. */
-    private fun readDownloaded(url: String): NativeFilterRules? {
-        val compiled = compiledCacheFile(url)
-        if (!cacheFile(url).exists() || !compiled.exists()) return null
-        return runCatching { readCompiledCache(url, compiled) }.getOrNull()
     }
 
     private fun readCompiledCache(url: String, compiled: File): NativeFilterRules? {

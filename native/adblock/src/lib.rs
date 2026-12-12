@@ -184,7 +184,11 @@ fn query_input(engine: &NativeEngine, input: &Value) -> Result<Value, String> {
         Err(_) => return Ok(json!({"cancel": false})),
     };
     if engine.document_exception(field("document")) || engine.document_exception(field("source")) {
-        return Ok(json!({"cancel": false}));
+        return Ok(if input["responseFiltering"].as_bool() == Some(true) {
+            json!({"cancel": false, "documentException": true})
+        } else {
+            json!({"cancel": false})
+        });
     }
     let result = engine.network.check_network_request(&request);
     let mut answer = if result.should_block() {
@@ -200,6 +204,9 @@ fn query_input(engine: &NativeEngine, input: &Value) -> Result<Value, String> {
     };
     if let Some(csp) = engine.network.get_csp_directives(&request) {
         answer["csp"] = json!(csp);
+    }
+    if request.is_third_party && input["responseFiltering"].as_bool() == Some(true) {
+        answer["thirdParty"] = json!(true);
     }
     Ok(answer)
 }

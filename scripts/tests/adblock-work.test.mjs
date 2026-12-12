@@ -24,6 +24,7 @@ function bridge(options = {}) {
     setTimeout(fn) { timers.set(++timer, fn); return timer; }, clearTimeout(id) { timers.delete(id); },
     MidoriScriptlets: { update: options.update || (async () => {}) },
   });
+  vm.runInContext(readFileSync(new URL('../../app/src/main/assets/adblock/content/response-filtering.js', import.meta.url), 'utf8'), context);
   vm.runInContext(readFileSync(new URL('../../app/src/main/assets/adblock/content/network-blocking.js', import.meta.url), 'utf8'), context);
   if (options.initial !== false) port.onMessage.emit({ type: 'network_policy', level: 'TRACKERS_AND_ADS', revision: 1, siteLevels: {}, policyId: 1 });
   const answered = new Set();

@@ -18,7 +18,6 @@
   let activeRequests = 0;
   const maxActiveRequests = 32;
   const maxWaitingRequests = 512;
-  const responsePolicies = new Map();
   let ready;
   let markReady;
   function resetReady() { ready = new Promise(resolve => { markReady = resolve; }); }
@@ -150,7 +149,7 @@
   }
 
   async function intercept(details) {
-    responsePolicies.delete(details.requestId);
+    MidoriResponses.forget(details.requestId);
     if (details.tabId < 0) return {};
     const main = details.type === "main_frame";
     if (main) {
@@ -189,6 +188,7 @@
           return policy && levelFor(siteUrl) === "OFF" ? {} : saturatedDecision();
         }
         decision = { cancel: response.cancel, blocked: response.blocked === true };
+        if (response.response) decision.response = response.response;
         if (typeof response.csp === "string" && response.csp.length <= 65536 && !/[\r\n]/.test(response.csp)) decision.csp = response.csp;
         if (typeof response.redirectUrl === "string" && response.redirectUrl !== details.url &&
             /^(?:https?:|data:)/.test(response.redirectUrl)) decision.redirectUrl = response.redirectUrl;
@@ -196,10 +196,7 @@
         if (!response.saturated) state.cache.set(key, decision);
       } catch { return saturatedDecision(); }
     }
-    if (decision.csp && details.requestId && !decision.redirectUrl) {
-      if (responsePolicies.size >= 2048) responsePolicies.clear();
-      responsePolicies.set(details.requestId, { csp: decision.csp, policy: requestPolicy, tabId: details.tabId, siteUrl });
-    }
+    MidoriResponses.track(details, decision, () => policy === requestPolicy && tabs.get(details.tabId) === state);
     if (main && (decision.cancel || decision.blocked)) return {};
     if ((decision.cancel || decision.blocked) && tabs.get(details.tabId) === state) {
       state.count++;
@@ -221,6 +218,7 @@
           try {
             if (message.scriptlets) await MidoriScriptlets.update(message.scriptlets);
             if (policy !== message || nativePort !== port) continue;
+            MidoriResponses.updateHosts(message.replacementHosts);
             policyApplied = true;
             markReady();
             port.postMessage({ type: "network_policy_applied", revision: message.revision, policyId: message.policyId });
@@ -255,6 +253,7 @@
           catch (error) { port.postMessage({ type: "scriptlet_policy_failed", error: String(error) }); return; }
         }
         if (policyKey(policy) !== policyKey(message)) {
+          MidoriResponses.clear();
           if (policyApplied) resetReady();
           policyApplied = false;
           policy = message;
@@ -271,6 +270,8 @@
         for (const resolve of requests.values()) resolve(null);
         requests.clear();
         outgoingRequests = [];
+        MidoriResponses.clear();
+        MidoriResponses.updateHosts([]);
         for (const entry of waitingRequests.splice(0)) { entry.waiting = false; entry.resolve(false); }
         policy = null;
         policyApplied = false;
@@ -322,19 +323,15 @@
   }
 
   browser.webRequest.onBeforeRequest.addListener(intercept, { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, ["blocking"]);
-  browser.webRequest.onHeadersReceived?.addListener(details => {
-    const response = responsePolicies.get(details.requestId);
-    responsePolicies.delete(details.requestId);
-    if (!response || policy !== response.policy || levelFor(response.siteUrl) === "OFF") return {};
-    return { responseHeaders: [...(details.responseHeaders || []), { name: "Content-Security-Policy", value: response.csp }] };
-  }, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame"] }, ["blocking", "responseHeaders"]);
-  const forgetResponse = details => { responsePolicies.delete(details.requestId); };
-  browser.webRequest.onCompleted?.addListener(forgetResponse, { urls: ["<all_urls>"] });
-  browser.webRequest.onErrorOccurred?.addListener(forgetResponse, { urls: ["<all_urls>"] });
+  browser.webRequest.onHeadersReceived?.addListener(MidoriResponses.receiveHeaders,
+    { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame"] },
+    ["blocking", "responseHeaders"]);
+  browser.webRequest.onCompleted?.addListener(details => MidoriResponses.complete(details.requestId), { urls: ["<all_urls>"] });
+  browser.webRequest.onErrorOccurred?.addListener(details => MidoriResponses.forget(details.requestId), { urls: ["<all_urls>"] });
   browser.tabs.onRemoved.addListener(tabId => {
     clearTimeout(tabs.get(tabId)?.timer);
     tabs.delete(tabId);
-    for (const [id, response] of responsePolicies) if (response.tabId === tabId) responsePolicies.delete(id);
+    MidoriResponses.forgetTab(tabId);
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url && tabs.has(tabId)) {

@@ -1,13 +1,13 @@
 {
   "manifest_version": 2,
   "name": "Midori Native Content Blocking",
-  "version": "2.16",
+  "version": "2.19",
   "description": "Internal page bridge for Midori's native blocker",
   "browser_specific_settings": {
     "gecko": { "id": "midori-native-adblock@astian.org" }
   },
   "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "webRequest", "webRequestBlocking", "tabs", "http://*/*", "https://*/*", "ws://*/*", "wss://*/*"],
-  "background": { "scripts": ["scriptlet-runtime.js", "scriptlet-background.js", "network-blocking.js"] },
+  "background": { "scripts": ["scriptlet-runtime.js", "scriptlet-background.js", "response-filtering.js", "network-blocking.js"] },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

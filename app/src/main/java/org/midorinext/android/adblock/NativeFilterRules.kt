@@ -40,12 +40,13 @@ internal class NativeFilterRules(
     val engineSource: String = "",
     /** On-disk engine text handed to the native engine by path. */
     val engine: EngineList? = null,
+    val responseRules: List<String> = emptyList(),
 ) {
     fun contentOnly() = NativeFilterRules(DesktopHostRules("", ""), emptyMap(), supportedCount,
-        pageExceptions = pageExceptions, scriptlets = scriptlets, engine = engine)
+        pageExceptions = pageExceptions, scriptlets = scriptlets, engine = engine, responseRules = responseRules)
 
     fun withEngine(engineSource: String = "", engine: EngineList? = null) = NativeFilterRules(
-        hosts, scoped, supportedCount, indexed, unindexed, cosmetics, pageExceptions, scriptlets, engineSource, engine)
+        hosts, scoped, supportedCount, indexed, unindexed, cosmetics, pageExceptions, scriptlets, engineSource, engine, responseRules)
 
     fun compiled(contentOnly: Boolean = false): JSONObject = JSONObject()
         .put("format", COMPILED_FORMAT_VERSION).put("count", supportedCount)
@@ -58,6 +59,7 @@ internal class NativeFilterRules(
             rule.selector, rule.exception, JSONArray(rule.included.toList()), JSONArray(rule.excluded.toList()),
         )) }))
         .put("scriptlets", JSONArray(scriptlets.map { it.toJson(false) }))
+        .put("responseRules", JSONArray(responseRules))
         .also { output ->
             if (!contentOnly) output.put("blocked", hosts.blockedHosts.text).put("allowed", hosts.allowedHosts.text)
                 .put("scoped", encodeRuleIndex(scoped)).put("indexed", encodeRuleIndex(indexed))
@@ -129,7 +131,7 @@ internal class NativeFilterRules(
         decision(url, siteHost, type, thirdParty) in setOf(RuleDecision.BLOCK, RuleDecision.IMPORTANT_BLOCK)
 
     companion object {
-        private const val COMPILED_FORMAT_VERSION = 4
+        private const val COMPILED_FORMAT_VERSION = 5
 
         /** [locate] maps the engine text hash recorded in [text] to the file holding that text. */
         fun fromCompiled(text: String, locate: ((String) -> File)? = null): NativeFilterRules {
@@ -162,6 +164,7 @@ internal class NativeFilterRules(
                 },
                 data.optString("engineSource"),
                 engine,
+                data.getJSONArray("responseRules").strings(),
             )
         }
 
@@ -266,7 +269,8 @@ internal fun parseHostSource(text: String, trusted: Boolean = false, onAcceptedR
     var disabled = emptySet<String>()
     source { disabled = writeEngineSource(it, engine) }
     val engineSource = engine.toString()
-    return parseFilterRules(source, disabled, RustAdblock.countRules(engineSource), trusted, lean = false, onAcceptedRule)
+    val responseRules = collectResponseRules(text.lineSequence(), trusted)
+    return parseFilterRules(source, disabled, RustAdblock.countRules(engineSource), trusted, lean = false, onAcceptedRule, responseRules)
         .withEngine(engineSource = engineSource)
 }
 
@@ -284,7 +288,8 @@ internal fun parseHostFile(raw: File, engineFile: File, trusted: Boolean = false
         writer.flush()
     }
     val engine = EngineList(engineFile, digest.digest().toHex(), engineFile.length())
-    return parseFilterRules(source, disabled, RustAdblock.countRulesInFile(engineFile.path), trusted, lean = true, null)
+    val responseRules = raw.bufferedReader().use { collectResponseRules(it.lineSequence(), trusted) }
+    return parseFilterRules(source, disabled, RustAdblock.countRulesInFile(engineFile.path), trusted, lean = true, null, responseRules)
         .withEngine(engine = engine)
 }
 
@@ -296,6 +301,7 @@ private fun parseFilterRules(
     trusted: Boolean,
     lean: Boolean,
     onAcceptedRule: ((String) -> Unit)?,
+    responseRules: List<String>,
 ): NativeFilterRules {
     val blocked = hashSetOf<String>()
     val allowed = hashSetOf<String>()
@@ -305,10 +311,13 @@ private fun parseFilterRules(
     val cosmetics = mutableListOf<CosmeticRule>()
     val pageExceptions = mutableListOf<ScopedRule>()
     val scriptlets = mutableListOf<ScriptletRule>()
+    val responseRuleSet = responseRules.toSet()
+    responseRules.forEach { onAcceptedRule?.invoke(it) }
     lines { sequence ->
         sequence.forEach { raw ->
             val line = raw.trim()
-            if (line.isEmpty() || line.length > 32_768 || line.startsWith('!') || line.startsWith('[') || line in disabled) return@forEach
+            if (line.isEmpty() || line.length > 32_768 || line.startsWith('!') || line.startsWith('[') ||
+                line in disabled || line in responseRuleSet) return@forEach
             val hostRule = line.removePrefix("@@")
             if (hostRule.startsWith("||") && hostRule.endsWith('^')) {
                 val host = hostRule.substring(2, hostRule.length - 1).lowercase(Locale.ROOT)
@@ -388,16 +397,17 @@ private fun parseFilterRules(
             onAcceptedRule?.invoke(line)
         }
     }
-    val supported = engineRuleCount.toInt() + scriptlets.size
+    val supported = engineRuleCount.toInt() + scriptlets.size + responseRules.size
     require(supported > 0) { "No supported filter rules" }
     val hostRules = DesktopHostRules(
         blocked.sorted().joinToString("\n", postfix = if (blocked.isEmpty()) "" else "\n"),
         allowed.sorted().joinToString("\n", postfix = if (allowed.isEmpty()) "" else "\n"),
     )
-    return NativeFilterRules(hostRules, scoped, supported, indexed, unindexed, CosmeticFilterRules(cosmetics), pageExceptions, scriptlets)
+    return NativeFilterRules(hostRules, scoped, supported, indexed, unindexed, CosmeticFilterRules(cosmetics), pageExceptions,
+        scriptlets, responseRules = responseRules)
 }
 
-private data class RuleConditions(
+internal data class RuleConditions(
     val includeSites: Set<String> = emptySet(),
     val excludeSites: Set<String> = emptySet(),
     val includeTypes: Set<String> = emptySet(),
@@ -407,7 +417,7 @@ private data class RuleConditions(
     val matchCase: Boolean = false,
 )
 
-private fun parseOptions(raw: String): RuleConditions? {
+internal fun parseOptions(raw: String): RuleConditions? {
     if (raw.isEmpty()) return RuleConditions()
     val included = mutableSetOf<String>()
     val excluded = mutableSetOf<String>()
