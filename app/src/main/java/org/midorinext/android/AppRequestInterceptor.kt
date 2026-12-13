@@ -2,13 +2,8 @@ package org.midorinext.android
 
 import android.content.Context
 import androidx.core.net.toUri
-import org.midorinext.android.ext.getMidoriSERPSearch
-import org.midorinext.android.ext.isRetiredSearchUrl
-import org.midorinext.android.ext.urlDecode
 import org.midorinext.android.preferences.app.AppPreferencesRepository
 import org.midorinext.android.adblock.DesktopHostFilter
-import org.midorinext.android.usecases.SearchEngines
-import org.midorinext.android.preferences.app.SearchEnginePreference
 import dagger.hilt.android.qualifiers.ApplicationContext
 import mozilla.components.browser.errorpages.ErrorPages
 import mozilla.components.concept.engine.request.ErrorType
@@ -48,13 +43,6 @@ class AppRequestInterceptor @Inject constructor(
     ): RequestInterceptor.InterceptionResponse? {
         if (!isSubframeRequest && !isRedirect) {
             desktopHostFilter.beginPage(engineSession, uri)
-        }
-
-        if (!isSubframeRequest && uri.isRetiredSearchUrl()) {
-            val search = uri.getMidoriSERPSearch()?.let { encoded ->
-                runCatching(encoded::urlDecode).getOrDefault(encoded)
-            }.orEmpty()
-            return RequestInterceptor.InterceptionResponse.Url(SearchEngines.url(SearchEnginePreference.GOOGLE, search))
         }
 
         val response = appLinksInterceptor.onLoadRequest(

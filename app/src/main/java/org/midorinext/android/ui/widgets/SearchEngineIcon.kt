@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import org.midorinext.android.R
 import org.midorinext.android.preferences.app.SearchEnginePreference
 import org.midorinext.android.usecases.SearchEngineOption
+import org.midorinext.android.usecases.SearchEngines
 
 private fun SearchEnginePreference.logoResource(): Int? = when (this) {
     SearchEnginePreference.ECOSIA -> R.drawable.icons_engine_ecosia
@@ -26,7 +27,7 @@ private fun SearchEnginePreference.logoResource(): Int? = when (this) {
     SearchEnginePreference.BING -> R.drawable.icons_engine_bing
     SearchEnginePreference.GOOGLE -> R.drawable.icons_engine_google
     SearchEnginePreference.DUCKDUCKGO -> R.drawable.icons_engine_duckduckgo
-    SearchEnginePreference.ASTIANGO, SearchEnginePreference.UNRECOGNIZED -> R.drawable.icons_engine_google
+    SearchEnginePreference.ASTIANGO, SearchEnginePreference.UNRECOGNIZED -> null
 }
 
 /**
@@ -35,9 +36,11 @@ private fun SearchEnginePreference.logoResource(): Int? = when (this) {
  */
 @Composable
 fun SearchEngineIcon(option: SearchEngineOption, modifier: Modifier = Modifier) {
-    val builtIn = option.builtIn
+    val builtIn = option.builtIn?.let(SearchEngines::resolve)
     val logo = builtIn?.logoResource()
     when {
+        builtIn == SearchEnginePreference.ASTIANGO ->
+            MidoriIconOnBackground(shape = CircleShape, modifier = modifier)
         logo != null -> Box(
             modifier = modifier
                 .background(Color.White, CircleShape)

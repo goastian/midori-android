@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.midorinext.android.usecases.SearchEngines
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
@@ -33,6 +34,57 @@ class AppPreferencesSerializerTest {
     @Test
     fun newTabHomeIsShownByDefault() {
         assertFalse(AppPreferencesSerializer.defaultValue.openBlankNewTab)
+    }
+
+    @Test
+    fun googleDefaultsMoveToAstianGoOnce() = runBlocking {
+        val defaults = AppPreferencesSerializer.defaultValue
+        assertEquals(SearchEnginePreference.ASTIANGO, defaults.searchEngine)
+        assertEquals(SearchEnginePreference.ASTIANGO, defaults.privateSearchEngine)
+        assertFalse(AstianGoDefaultMigration.shouldMigrate(defaults))
+
+        val existing = AppPreferences.newBuilder()
+            .setSearchEngine(SearchEnginePreference.GOOGLE)
+            .setPrivateSearchEngine(SearchEnginePreference.GOOGLE)
+            .setUseSeparatePrivateSearchEngine(true)
+            .build()
+        assertTrue(AstianGoDefaultMigration.shouldMigrate(existing))
+
+        val migrated = AstianGoDefaultMigration.migrate(existing)
+        assertEquals("astiango", SearchEngines.selectedId(migrated))
+        assertEquals("astiango", SearchEngines.selectedId(migrated, private = true))
+        assertTrue(migrated.useSeparatePrivateSearchEngine)
+
+        val googleReselected = migrated.toBuilder()
+            .setSearchEngine(SearchEnginePreference.GOOGLE)
+            .setPrivateSearchEngine(SearchEnginePreference.GOOGLE)
+            .build()
+        val restored = AppPreferences.parseFrom(googleReselected.toByteArray())
+        assertFalse(AstianGoDefaultMigration.shouldMigrate(restored))
+        assertEquals("google", SearchEngines.selectedId(restored))
+        assertEquals("google", SearchEngines.selectedId(restored, private = true))
+    }
+
+    @Test
+    fun migratingSearchDefaultsPreservesOtherSelectedEngines() = runBlocking {
+        val existing = AppPreferences.newBuilder()
+            .setSearchEngine(SearchEnginePreference.GOOGLE)
+            .setPrivateSearchEngine(SearchEnginePreference.QWANT)
+            .setUseSeparatePrivateSearchEngine(true)
+            .addCustomSearchEngines(
+                CustomSearchEngine.newBuilder()
+                    .setId("custom")
+                    .setSearchUrlTemplate("https://example.org/?q=%s"),
+            )
+            .setCustomDefaultSearchEngineId("custom")
+            .addHiddenSearchEngines("ecosia")
+            .build()
+
+        val migrated = AstianGoDefaultMigration.migrate(existing)
+        assertEquals("custom", SearchEngines.selectedId(migrated))
+        assertEquals("qwant", SearchEngines.selectedId(migrated, private = true))
+        assertEquals(existing.customSearchEnginesList, migrated.customSearchEnginesList)
+        assertEquals(existing.hiddenSearchEnginesList, migrated.hiddenSearchEnginesList)
     }
 
     @Test

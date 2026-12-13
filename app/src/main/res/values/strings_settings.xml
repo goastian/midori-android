@@ -163,6 +163,7 @@
     <string name="search_engine_qwant">Qwant</string>
     <string name="search_engine_startpage">Startpage</string>
     <string name="search_engine_bing">Bing</string>
+    <string name="search_engine_astiango" translatable="false">AstianGO</string>
     <string name="search_engine_google">Google</string>
     <string name="search_engine_duckduckgo">DuckDuckGo</string>
     <string name="settings_bookmarks_current_tab">Open bookmarks in current tab</string>

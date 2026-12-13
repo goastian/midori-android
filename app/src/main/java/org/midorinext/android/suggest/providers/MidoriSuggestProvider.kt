@@ -38,11 +38,11 @@ class MidoriSuggestProvider @Inject constructor(
         if (prefs.disableSearchSuggestions || (private && !prefs.searchSuggestionsInPrivate)) {
             return@withContext emptyList()
         }
-        val engineId = (engineOverride ?: SearchEngines.selectedId(prefs, private))
-            .let { if (it == "astiango") "google" else it }
+        val engineId = engineOverride ?: SearchEngines.selectedId(prefs, private)
         val encoded = Uri.encode(text)
         val custom = prefs.customSearchEnginesList.find { it.id == engineId }
         val url = when (engineId) {
+            "astiango" -> "https://astiango.com/api/autocomplete?q=$encoded" + if (private) "&private=true" else ""
             "ecosia" -> "https://ac.ecosia.org/autocomplete?q=$encoded&type=list"
             "qwant" -> ("https://api.qwant.com/v3/suggest?client=opensearch&locale=%s&version=2&q=%s")
                 .format(context.selectedLocale().toString(), encoded)
@@ -57,7 +57,7 @@ class MidoriSuggestProvider @Inject constructor(
         }
         try {
             val json = fetcher.fetch(url, private) ?: return@withContext emptyList()
-            parseOpenSearch(json, text)
+            parseSuggestions(json, text)
         } catch (e: IOException) {
             Log.d(LOGTAG, "Search suggestions unavailable", e)
             emptyList()
@@ -67,11 +67,12 @@ class MidoriSuggestProvider @Inject constructor(
         }
     }
 
-    private fun parseOpenSearch(json: String, search: String): List<Suggestion> {
+    private fun parseSuggestions(json: String, search: String): List<Suggestion> {
         val values = if (json.trimStart().startsWith("[")) {
             JSONArray(json).getJSONArray(1)
         } else {
-            JSONObject(json).getJSONObject("data").getJSONArray("items")
+            val response = JSONObject(json)
+            response.optJSONArray("suggestions") ?: response.getJSONObject("data").getJSONArray("items")
         }
         return (0 until minOf(values.length(), 6)).mapNotNull { index ->
             val item = values.get(index)

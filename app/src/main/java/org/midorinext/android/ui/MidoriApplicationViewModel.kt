@@ -130,7 +130,7 @@ class MidoriApplicationViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = preferencesSnapshot.value?.searchEngine
-                ?.let(SearchEngines::resolve) ?: SearchEnginePreference.GOOGLE,
+                ?.let(SearchEngines::resolve) ?: SearchEngines.defaultEngine,
         )
 
     fun updateSearchEngine(engine: SearchEnginePreference) {

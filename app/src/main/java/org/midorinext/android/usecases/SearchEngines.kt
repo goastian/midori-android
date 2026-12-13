@@ -12,7 +12,10 @@ data class SearchEngineOption(
 
 /** Search URL templates used for address-bar searches. */
 object SearchEngines {
+    val defaultEngine = SearchEnginePreference.ASTIANGO
+
     val builtInEngines = listOf(
+        defaultEngine,
         SearchEnginePreference.GOOGLE,
         SearchEnginePreference.ECOSIA,
         SearchEnginePreference.QWANT,
@@ -22,7 +25,7 @@ object SearchEngines {
     )
 
     fun resolve(engine: SearchEnginePreference): SearchEnginePreference = when (engine) {
-        SearchEnginePreference.ASTIANGO, SearchEnginePreference.UNRECOGNIZED -> SearchEnginePreference.GOOGLE
+        SearchEnginePreference.UNRECOGNIZED -> defaultEngine
         else -> engine
     }
 
@@ -58,25 +61,27 @@ object SearchEngines {
         preferences: AppPreferences,
         engineId: String,
         query: String,
+        private: Boolean = false,
     ): String {
         val custom = preferences.customSearchEnginesList.find { it.id == engineId }
         if (custom != null && isValidTemplate(custom.searchUrlTemplate)) {
             return custom.searchUrlTemplate.replace("%s", MidoriUseCases.encodeQueryValue(query))
         }
-        val builtIn = builtInEngines.find { id(it) == engineId } ?: SearchEnginePreference.GOOGLE
-        return url(builtIn, query)
+        val builtIn = builtInEngines.find { id(it) == engineId } ?: defaultEngine
+        return url(builtIn, query, private)
     }
 
-    fun url(engine: SearchEnginePreference, query: String): String {
+    fun url(engine: SearchEnginePreference, query: String, private: Boolean = false): String {
         val encoded = MidoriUseCases.encodeQueryValue(query)
         return when (engine) {
+            SearchEnginePreference.ASTIANGO, SearchEnginePreference.UNRECOGNIZED ->
+                "https://astiango.com/?q=$encoded" + if (private) "&private=true" else ""
             SearchEnginePreference.ECOSIA -> "https://www.ecosia.org/search?q=$encoded"
             SearchEnginePreference.QWANT -> "https://www.qwant.com/?q=$encoded"
             SearchEnginePreference.STARTPAGE -> "https://www.startpage.com/sp/search?query=$encoded"
             SearchEnginePreference.BING -> "https://www.bing.com/search?q=$encoded"
             SearchEnginePreference.GOOGLE -> "https://www.google.com/search?q=$encoded"
             SearchEnginePreference.DUCKDUCKGO -> "https://duckduckgo.com/?q=$encoded"
-            SearchEnginePreference.ASTIANGO, SearchEnginePreference.UNRECOGNIZED -> url(SearchEnginePreference.GOOGLE, query)
         }
     }
 }

@@ -48,8 +48,19 @@ class MidoriUseCasesTest {
             SearchEngines.url(SearchEnginePreference.DUCKDUCKGO, query),
         )
         assertEquals(
-            "https://www.google.com/search?q=$encoded",
+            "https://astiango.com/?q=$encoded",
             SearchEngines.url(SearchEnginePreference.ASTIANGO, query),
+        )
+    }
+
+    @Test
+    fun astianGoIsFirstAndGoogleIsSecond() {
+        val prefs = AppPreferences.getDefaultInstance()
+        assertEquals(listOf("astiango", "google"), SearchEngines.options(prefs).take(2).map { it.id })
+        assertEquals("astiango", SearchEngines.selectedId(prefs))
+        assertEquals(
+            "https://astiango.com/?q=privacy&private=true",
+            SearchEngines.url(prefs, SearchEngines.selectedId(prefs, private = true), "privacy", private = true),
         )
     }
 

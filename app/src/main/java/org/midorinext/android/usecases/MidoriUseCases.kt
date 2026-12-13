@@ -50,6 +50,7 @@ class MidoriUseCases @Inject constructor(
         preferences,
         engineOverride ?: SearchEngines.selectedId(preferences, private),
         search,
+        private = private,
     )
     // TODO Use constructor injection for those. lazy init the usecase itself if needed
     @Inject lateinit var sessionUseCases: Lazy<SessionUseCases>

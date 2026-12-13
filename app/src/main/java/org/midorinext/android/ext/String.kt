@@ -8,15 +8,15 @@ import androidx.compose.ui.text.SpanStyle
 import java.net.URI
 import java.net.URLDecoder
 
-private val retiredSearchHosts = setOf("astiango.com", "www.astiango.com", "astiango.org", "www.astiango.org")
+private val astianGoHosts = setOf("astiango.com", "www.astiango.com", "astiango.org", "www.astiango.org")
 
-fun String.isRetiredSearchUrl(): Boolean = runCatching {
+private fun String.isAstianGoSearchUrl(): Boolean = runCatching {
     val uri = URI(this)
-    uri.scheme in setOf("https", "http") && uri.host?.lowercase() in retiredSearchHosts &&
+    uri.scheme in setOf("https", "http") && uri.host?.lowercase() in astianGoHosts &&
         uri.path.orEmpty() in setOf("", "/", "/search")
 }.getOrDefault(false)
 
-fun String.isMidoriUrl(): Boolean = isRetiredSearchUrl() || runCatching {
+fun String.isMidoriUrl(): Boolean = isAstianGoSearchUrl() || runCatching {
     val uri = URI(this)
     uri.scheme == "https" && uri.host?.lowercase() in setOf("www.google.com", "google.com") &&
         uri.path.orEmpty() in setOf("", "/", "/search")
@@ -38,7 +38,7 @@ fun String.isLegacyMidoriHomeUrl(): Boolean = runCatching {
         .map { parameter -> parameter.substringBefore('=') to parameter.substringAfter('=', "") }
 
     candidate.scheme.equals("https", ignoreCase = true) &&
-        candidate.host?.lowercase() in retiredSearchHosts &&
+        candidate.host?.lowercase() in astianGoHosts &&
         candidate.port in setOf(-1, 443) &&
         (path.isEmpty() || path == "/") &&
         parameters.contains("omnibar" to "1") &&

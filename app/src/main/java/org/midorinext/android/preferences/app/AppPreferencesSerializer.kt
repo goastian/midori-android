@@ -5,6 +5,7 @@ import androidx.datastore.core.Serializer
 import com.google.protobuf.InvalidProtocolBufferException
 import mozilla.components.concept.engine.Engine
 import org.midorinext.android.newtab.HomeWallpaper
+import org.midorinext.android.usecases.SearchEngines
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -15,8 +16,9 @@ object AppPreferencesSerializer : Serializer<AppPreferences> {
         .setHideToolbarOnScroll(true)
         .setTabsView(TabsViewOption.GRID)
         .setCloseTabsOnExit(false)
-        .setSearchEngine(SearchEnginePreference.GOOGLE)
-        .setPrivateSearchEngine(SearchEnginePreference.GOOGLE)
+        .setSearchEngine(SearchEngines.defaultEngine)
+        .setPrivateSearchEngine(SearchEngines.defaultEngine)
+        .setAstiangoDefaultMigrationCompleted(true)
         .setClearDataOnQuit(false)
         .setClearDataHistory(true)
         .setClearDataTabs(true)

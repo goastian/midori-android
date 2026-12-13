@@ -62,7 +62,7 @@ enum HomepageOpeningScreen {
 }
 
 enum SearchEnginePreference {
-  ASTIANGO = 0 [deprecated = true];
+  ASTIANGO = 0;
   ECOSIA = 1;
   QWANT = 2;
   STARTPAGE = 3;
@@ -169,6 +169,7 @@ message AppPreferences {
   bool home_ads_catalog_initialized = 94;
   bool prompt_card_security_code = 95;
   BookmarkSortOrder bookmark_sort_order = 96;
+  bool astiango_default_migration_completed = 97;
 }
 
 message HomeShortcut {
