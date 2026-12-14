@@ -23,13 +23,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
 import mozilla.components.browser.icons.BrowserIcons
+import org.midorinext.android.preferences.app.AppPreferences
 import org.midorinext.android.preferences.app.ToolbarPosition
 import org.midorinext.android.suggest.Suggestion
 import org.midorinext.android.suggest.SuggestionProvider
 import org.midorinext.android.ui.browser.suggest.Suggest
 
 internal val ToolbarHeight = 56.dp
-private val AddressBarHeight = 44.dp
+internal val AddressBarHeight = 44.dp
+private val CompactAddressBarHeight = 38.dp
+
+internal val AppPreferences.useCompactTabStrip: Boolean
+    get() = showTabStrip && compactTabStrip
+
+internal fun displayToolbarHeight(compact: Boolean) = if (compact) 48.dp else ToolbarHeight
 
 /**
  * Firefox-style browser toolbar with distinct display and edit layouts.
@@ -54,6 +61,7 @@ fun Toolbar(
     onSwipeDown: () -> Unit = {},
     onSwipeLeft: () -> Unit = {},
     onSwipeRight: () -> Unit = {},
+    compact: Boolean = false,
 ) {
     val toolbarPosition by toolbarState.toolbarPosition.collectAsStateWithLifecycle()
     val loadingProgress by toolbarState.loadingProgress.collectAsStateWithLifecycle()
@@ -95,6 +103,7 @@ fun Toolbar(
             toolbarPosition = toolbarPosition,
             loadingProgress = loadingProgress,
             isEditMode = isEditMode,
+            compact = compact && !isEditMode,
             beforeTextField = beforeTextField,
             beforeTextFieldVisible = beforeTextFieldVisible,
             pageEndAction = pageEndAction,
@@ -132,6 +141,7 @@ private fun ToolbarChrome(
     toolbarPosition: ToolbarPosition,
     loadingProgress: Float,
     isEditMode: Boolean,
+    compact: Boolean,
     beforeTextField: @Composable () -> Unit,
     beforeTextFieldVisible: () -> Boolean,
     pageEndAction: @Composable () -> Unit,
@@ -145,10 +155,12 @@ private fun ToolbarChrome(
     onSwipeLeft: () -> Unit,
     onSwipeRight: () -> Unit,
 ) {
+    val toolbarHeight = displayToolbarHeight(compact)
+    val addressBarHeight = if (compact) CompactAddressBarHeight else AddressBarHeight
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ToolbarHeight)
+            .height(toolbarHeight)
             .background(MaterialTheme.colorScheme.surface),
     ) {
         Row(
@@ -167,9 +179,10 @@ private fun ToolbarChrome(
                 ToolbarInput(
                     toolbarState = toolbarState,
                     onCommit = onTextCommit,
+                    fieldHeight = addressBarHeight,
                     modifier = Modifier
                         .weight(1f)
-                        .height(AddressBarHeight)
+                        .height(if (compact) toolbarHeight else addressBarHeight)
                         .padding(
                             start = 12.dp,
                             end = if (isEditMode) 12.dp else 0.dp,

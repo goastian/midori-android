@@ -22,6 +22,8 @@
     <string name="tabs_view_label">Setelan tab</string>
     <string name="tab_strip_label">Tampilkan bilah tab</string>
     <string name="tab_strip_description">Tampilkan tab terbuka pada bilah di bagian atas browser.</string>
+    <string name="compact_tab_strip_label">Tab dan bilah alamat ringkas</string>
+    <string name="compact_tab_strip_description">Tampilkan lebih banyak tab di layar dan sisakan lebih banyak ruang untuk halaman web.</string>
     <string name="close_tabs_on_exit_label">Tutup tab saat keluar</string>
     <string name="close_tabs_on_exit_description">Tutup semua tab saat Anda keluar dari Midori atau menghapusnya dari aplikasi terbaru. Mulai dengan tab baru lain kali.</string>
     <string name="available_tabs_view_grid">Kisi</string>

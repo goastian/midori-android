@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
@@ -31,6 +32,7 @@ fun HideOnScrollToolbar(
     engineView: EngineView?,
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false,
+    toolbarHeight: Dp = ToolbarHeight,
     lock: () -> Boolean = { false },
     content: @Composable (Modifier) -> Unit = {},
 ) {
@@ -68,7 +70,7 @@ fun HideOnScrollToolbar(
         label = "scrollToolbarVisibility",
     )
     val atBottom = toolbarPosition == ToolbarPosition.BOTTOM
-    val toolbarHeightPx = with(LocalDensity.current) { ToolbarHeight.roundToPx() }
+    val toolbarHeightPx = with(LocalDensity.current) { toolbarHeight.roundToPx() }
     val dynamicHeight = if (dynamicToolbar) toolbarHeightPx else 0
 
     DisposableEffect(engineView, dynamicHeight) {
@@ -91,8 +93,8 @@ fun HideOnScrollToolbar(
         }
     } else {
         Modifier.fillMaxSize().padding(
-            top = if (atBottom) 0.dp else ToolbarHeight,
-            bottom = if (atBottom) ToolbarHeight else 0.dp,
+            top = if (atBottom) 0.dp else toolbarHeight,
+            bottom = if (atBottom) toolbarHeight else 0.dp,
         )
     }
 

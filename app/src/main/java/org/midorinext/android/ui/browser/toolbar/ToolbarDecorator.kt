@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,14 +25,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.midorinext.android.R
 import org.midorinext.android.ui.widgets.MidoriIconOnBackground
 import org.midorinext.android.ui.animation.LocalReduceMotion
 import org.midorinext.android.ui.animation.MidoriMotion
-
-private val FieldHeight = 44.dp
 
 @Composable
 fun ToolbarDecorator(
@@ -41,7 +41,8 @@ fun ToolbarDecorator(
     trailingIcons: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: (@Composable () -> Unit)? = null,
-    onMidoriIconClicked: () -> Unit = {}
+    onMidoriIconClicked: () -> Unit = {},
+    fieldHeight: Dp = AddressBarHeight,
 ) {
     val colors = MaterialTheme.colorScheme
     val fieldColor by animateColorAsState(
@@ -52,7 +53,7 @@ fun ToolbarDecorator(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .height(FieldHeight)
+            .height(fieldHeight)
             .clip(CircleShape)
             .background(fieldColor)
     ) {
@@ -66,8 +67,8 @@ fun ToolbarDecorator(
                     // AnimatedVisibility nodes briefly measured both icons and shifted the field.
                     Box(
                         modifier = Modifier
-                            .width(FieldHeight)
-                            .height(FieldHeight),
+                            .width(AddressBarHeight)
+                            .fillMaxHeight(),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (shouldShowMidoriIcon) {

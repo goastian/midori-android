@@ -22,6 +22,8 @@
     <string name="tabs_view_label">Ustawienia kart</string>
     <string name="tab_strip_label">Pokazuj pasek kart</string>
     <string name="tab_strip_description">Pokazuj otwarte karty na pasku u góry przeglądarki.</string>
+    <string name="compact_tab_strip_label">Kompaktowe karty i pasek adresu</string>
+    <string name="compact_tab_strip_description">Wyświetlaj więcej kart na ekranie i zostaw więcej miejsca na strony internetowe.</string>
     <string name="close_tabs_on_exit_label">Zamykaj karty przy wyjściu</string>
     <string name="close_tabs_on_exit_description">Zamykaj wszystkie karty po wyjściu z Midori lub usunięciu z ostatnich aplikacji. Następnym razem zacznij od nowej karty.</string>
     <string name="available_tabs_view_grid">Siatka</string>

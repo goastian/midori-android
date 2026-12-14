@@ -22,6 +22,8 @@
     <string name="tabs_view_label">टैब सेटिंग्स</string>
     <string name="tab_strip_label">टैब बार दिखाएँ</string>
     <string name="tab_strip_description">खुले टैब ब्राउज़र के ऊपर दिखाएँ।</string>
+    <string name="compact_tab_strip_label">कॉम्पैक्ट टैब और पता बार</string>
+    <string name="compact_tab_strip_description">स्क्रीन पर ज़्यादा टैब दिखाएँ और वेब पेजों के लिए ज़्यादा जगह बचाएँ।</string>
     <string name="close_tabs_on_exit_label">बाहर निकलने पर टैब बंद करें</string>
     <string name="close_tabs_on_exit_description">Midori से बाहर निकलने या उसे हाल के ऐप्लिकेशन से हटाने पर सभी टैब बंद करें। अगली बार एक नया टैब खुलेगा।</string>
     <string name="available_tabs_view_grid">ग्रिड</string>

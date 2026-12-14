@@ -22,6 +22,8 @@
     <string name="tabs_view_label">Cilësimet e skedave</string>
     <string name="tab_strip_label">Shfaq shiritin e skedave</string>
     <string name="tab_strip_description">Shfaq skedat e hapura në krye të shfletuesit.</string>
+    <string name="compact_tab_strip_label">Skeda dhe shirit adresash në format kompakt</string>
+    <string name="compact_tab_strip_description">Shfaq më shumë skeda në ekran dhe lër më shumë hapësirë për faqet e internetit.</string>
     <string name="close_tabs_on_exit_label">Mbyll skedat në dalje</string>
     <string name="close_tabs_on_exit_description">Mbyll të gjitha skedat kur dilni nga Midori ose e hiqni nga aplikacionet e fundit. Herën tjetër do të hapet një skedë e re.</string>
     <string name="available_tabs_view_grid">Rrjetë</string>

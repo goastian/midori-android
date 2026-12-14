@@ -507,6 +507,14 @@ fun CustomizeSettingsScreen(viewModel: PreferencesViewModel = hiltViewModel()) {
             value = appPrefs.showTabStrip,
             onValueChange = viewModel::updateShowTabStrip
         )
+        if (appPrefs.showTabStrip) {
+            PreferenceToggle(
+                label = R.string.compact_tab_strip_label,
+                description = R.string.compact_tab_strip_description,
+                value = appPrefs.compactTabStrip,
+                onValueChange = viewModel::updateCompactTabStrip,
+            )
+        }
         PreferenceToggle(
             label = R.string.close_tabs_on_exit_label,
             description = R.string.close_tabs_on_exit_description,

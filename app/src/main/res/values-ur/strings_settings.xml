@@ -22,6 +22,8 @@
     <string name="tabs_view_label">ٹیبز کی ترتیبات</string>
     <string name="tab_strip_label">ٹیب بار دکھائیں</string>
     <string name="tab_strip_description">کھلے ٹیبز براؤزر کے اوپر بار میں دکھائیں۔</string>
+    <string name="compact_tab_strip_label">مختصر ٹیبز اور ایڈریس بار</string>
+    <string name="compact_tab_strip_description">اسکرین پر زیادہ ٹیبز دکھائیں اور ویب صفحات کے لیے زیادہ جگہ رکھیں۔</string>
     <string name="close_tabs_on_exit_label">باہر نکلتے وقت ٹیبز بند کریں</string>
     <string name="close_tabs_on_exit_description">Midori سے نکلنے یا اسے حالیہ ایپس سے ہٹانے پر تمام ٹیبز بند کریں۔ اگلی بار نئے ٹیب سے شروع کریں۔</string>
     <string name="available_tabs_view_grid">گرڈ</string>

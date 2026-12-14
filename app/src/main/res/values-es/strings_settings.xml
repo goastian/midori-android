@@ -24,6 +24,8 @@
     <string name="tabs_view_label">Configuración de pestañas</string>
     <string name="tab_strip_label">Mostrar barra de pestañas</string>
     <string name="tab_strip_description">Muestra las pestañas abiertas en la parte superior del navegador.</string>
+    <string name="compact_tab_strip_label">Pestañas y barra de direcciones compactas</string>
+    <string name="compact_tab_strip_description">Muestra más pestañas en pantalla y deja más espacio para las páginas web.</string>
     <string name="close_tabs_on_exit_label">Cerrar pestañas al salir</string>
     <string name="close_tabs_on_exit_description">Cierra todas las pestañas al salir de Midori o quitarlo de las aplicaciones recientes. Al volver, se abrirá una pestaña nueva.</string>
     <string name="available_tabs_view_grid">Cuadrícula</string>

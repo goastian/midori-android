@@ -17,7 +17,8 @@ import org.midorinext.android.mozac.downloads.openDownloadedFile
 import org.midorinext.android.mozac.pdf.PagePrintFailure
 import org.midorinext.android.ui.MidoriApplicationViewModel
 import org.midorinext.android.ui.browser.BrowserScreenViewModel
-import org.midorinext.android.ui.browser.toolbar.ToolbarHeight
+import org.midorinext.android.ui.browser.toolbar.displayToolbarHeight
+import org.midorinext.android.ui.browser.toolbar.useCompactTabStrip
 import org.midorinext.android.preferences.app.ToolbarPosition
 import org.midorinext.android.ui.browser.mozaccompose.downloads.DownloadFeature
 import org.midorinext.android.ui.browser.mozaccompose.permissions.PermissionsFeature
@@ -111,7 +112,7 @@ fun GlobalFeatures(
         hideAutofillSuggestions = viewModel.toolbarState.hasFocus,
         autofillBottomPadding = if (toolbarPosition == ToolbarPosition.BOTTOM &&
             (!hideToolbarOnScroll || viewModel.toolbarState.visible)
-        ) ToolbarHeight else 0.dp,
+        ) displayToolbarHeight(appPreferences.useCompactTabStrip) else 0.dp,
     )
 
     ClFeature()

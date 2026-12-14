@@ -170,6 +170,7 @@ message AppPreferences {
   bool prompt_card_security_code = 95;
   BookmarkSortOrder bookmark_sort_order = 96;
   bool astiango_default_migration_completed = 97;
+  bool compact_tab_strip = 98;
 }
 
 message HomeShortcut {

@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,94 +49,105 @@ fun BrowserTabStrip(
     onTabSelected: (String) -> Unit,
     onTabClosed: (String) -> Unit,
     onNewTab: () -> Unit,
+    compact: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val tabIds = tabs.map { it.id }
-    LaunchedEffect(selectedTabId, tabIds) {
+    LaunchedEffect(selectedTabId, tabIds, compact) {
         val selectedIndex = tabs.indexOfFirst { it.id == selectedTabId }
         if (selectedIndex >= 0) listState.animateScrollToItem(selectedIndex)
     }
+    val tabWidth = if (compact) 144.dp else 188.dp
+    val tabHeight = if (compact) 48.dp else 42.dp
+    val tabInset = if (compact) 6.dp else 0.dp
+    val tabShape = RoundedCornerShape(18.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(if (compact) 48.dp else 54.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
             state = listState,
             modifier = Modifier.weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 8.dp, end = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(start = 8.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(tabs, key = { it.id }) { tab ->
                 val isSelected = tab.id == selectedTabId
-                Row(
+                Box(
                     modifier = Modifier
-                        .width(188.dp)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.surface
-                            else MaterialTheme.colorScheme.secondaryContainer
-                        )
+                        .width(tabWidth)
+                        .height(tabHeight)
+                        .clip(tabShape)
                         .clickable(role = Role.Tab) { onTabSelected(tab.id) }
-                        .semantics { selected = isSelected }
-                        .padding(start = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .semantics { selected = isSelected },
                 ) {
-                    Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                        if (tab.content.private && tab.content.url.isBlank()) {
-                            Image(
-                                painter = painterResource(R.drawable.icons_privacy_mask),
-                                contentDescription = null,
-                            )
-                        } else {
-                            if (isNativeHomeUrl(tab.content.url)) {
-                                Image(painterResource(R.mipmap.ic_launcher_foreground), null)
-                            } else tab.content.icon?.let { icon ->
-                                Image(bitmap = icon.asImageBitmap(), contentDescription = null)
-                            } ?: browserIcons.Loader(url = tab.content.url, isPrivate = tab.content.private) {
-                                WithIcon { icon ->
-                                    Image(painter = icon.painter, contentDescription = null)
-                                }
-                                Placeholder {
-                                    Image(
-                                        painter = painterResource(R.drawable.icons_internet),
-                                        contentDescription = null,
-                                    )
+                    Box(
+                        Modifier.matchParentSize().padding(vertical = tabInset).background(
+                            color = if (isSelected) MaterialTheme.colorScheme.surface
+                            else MaterialTheme.colorScheme.secondaryContainer,
+                            shape = tabShape,
+                        ),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(start = if (compact) 8.dp else 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            if (tab.content.private && tab.content.url.isBlank()) {
+                                Image(
+                                    painter = painterResource(R.drawable.icons_privacy_mask),
+                                    contentDescription = null,
+                                )
+                            } else {
+                                if (isNativeHomeUrl(tab.content.url)) {
+                                    Image(painterResource(R.mipmap.ic_launcher_foreground), null)
+                                } else tab.content.icon?.let { icon ->
+                                    Image(bitmap = icon.asImageBitmap(), contentDescription = null)
+                                } ?: browserIcons.Loader(url = tab.content.url, isPrivate = tab.content.private) {
+                                    WithIcon { icon ->
+                                        Image(painter = icon.painter, contentDescription = null)
+                                    }
+                                    Placeholder {
+                                        Image(
+                                            painter = painterResource(R.drawable.icons_internet),
+                                            contentDescription = null,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    Text(
-                        text = if (isNativeHomeUrl(tab.content.url)) stringResource(R.string.browser_new_tab)
-                        else tab.content.title.ifBlank {
-                            stringResource(
-                                if (tab.content.private) R.string.browser_new_tab_private
-                                else R.string.browser_new_tab
-                            )
-                        },
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.tab_tray_close_tab)) {
-                                onTabClosed(tab.id)
+                        Text(
+                            text = if (isNativeHomeUrl(tab.content.url)) stringResource(R.string.browser_new_tab)
+                            else tab.content.title.ifBlank {
+                                stringResource(
+                                    if (tab.content.private) R.string.browser_new_tab_private
+                                    else R.string.browser_new_tab
+                                )
                             },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.icons_close),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.weight(1f).padding(start = if (compact) 6.dp else 8.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(if (compact) 48.dp else 36.dp)
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.tab_tray_close_tab)) {
+                                    onTabClosed(tab.id)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.icons_close),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }

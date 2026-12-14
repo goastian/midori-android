@@ -77,6 +77,7 @@ fun BrowserScreen(
     val isFullScreen by viewModel.isFullScreen.collectAsStateWithLifecycle()
     val restoreComplete by viewModel.restoreComplete.collectAsStateWithLifecycle()
     val appPrefs by viewModel.appPreferences.collectAsStateWithLifecycle()
+    val compactTabStrip = appPrefs.useCompactTabStrip
     val tabStripTabs = if (appPrefs.showTabStrip) {
         viewModel.tabStripTabs.collectAsStateWithLifecycle().value
     } else emptyList()
@@ -276,16 +277,19 @@ fun BrowserScreen(
                 onNewTab = {
                     viewModel.openNewMidoriTab(private = private)
                 },
+                compact = compactTabStrip,
             )
         }
         HideOnScrollToolbar(
             toolbarState = viewModel.toolbarState,
+            toolbarHeight = displayToolbarHeight(compactTabStrip),
             toolbar = { modifier ->
                 Toolbar(
                     onTextCommit = { text -> viewModel.commitSearch(text, currentUrl.getMidoriSERPCategory()) },
                     modifier = modifier,
                     toolbarState = viewModel.toolbarState,
                     browserIcons = viewModel.browserIcons,
+                    compact = compactTabStrip,
                     beforeTextField = {
                         if (liteState.enabled) {
                             IconButton(

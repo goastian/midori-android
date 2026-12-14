@@ -22,6 +22,8 @@
     <string name="tabs_view_label">标签页设置</string>
     <string name="tab_strip_label">显示标签栏</string>
     <string name="tab_strip_description">在浏览器顶部显示已打开的标签页。</string>
+    <string name="compact_tab_strip_label">紧凑型标签页和地址栏</string>
+    <string name="compact_tab_strip_description">在屏幕上显示更多标签页，并为网页留出更多空间。</string>
     <string name="close_tabs_on_exit_label">退出时关闭标签页</string>
     <string name="close_tabs_on_exit_description">退出 Midori 或将其从最近使用的应用中移除时，关闭所有标签页。下次启动时将打开新标签页。</string>
     <string name="available_tabs_view_grid">网格</string>

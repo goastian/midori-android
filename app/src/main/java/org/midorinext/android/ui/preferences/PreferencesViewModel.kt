@@ -168,6 +168,10 @@ class PreferencesViewModel @Inject constructor(
         viewModelScope.launch { appPreferencesRepository.updateShowTabStrip(enabled) }
     }
 
+    fun updateCompactTabStrip(enabled: Boolean) {
+        viewModelScope.launch { appPreferencesRepository.updateCompactTabStrip(enabled) }
+    }
+
     fun updateCloseTabsOnExit(enabled: Boolean) {
         viewModelScope.launch { appPreferencesRepository.updateCloseTabsOnExit(enabled) }
     }

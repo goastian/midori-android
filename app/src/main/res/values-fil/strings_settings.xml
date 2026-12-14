@@ -22,6 +22,8 @@
     <string name="tabs_view_label">Mga setting ng tab</string>
     <string name="tab_strip_label">Ipakita ang tab bar</string>
     <string name="tab_strip_description">Ipakita ang mga bukas na tab sa bar sa itaas ng browser.</string>
+    <string name="compact_tab_strip_label">Mas maliit na mga tab at address bar</string>
+    <string name="compact_tab_strip_description">Magkasya ang mas maraming tab sa screen at magkaroon ng mas malaking espasyo para sa mga web page.</string>
     <string name="close_tabs_on_exit_label">Isara ang mga tab sa paglabas</string>
     <string name="close_tabs_on_exit_description">Isara ang lahat ng tab kapag lumabas ka sa Midori o inalis ito sa mga kamakailang app. Magsimula sa bagong tab sa susunod.</string>
     <string name="available_tabs_view_grid">Grid</string>

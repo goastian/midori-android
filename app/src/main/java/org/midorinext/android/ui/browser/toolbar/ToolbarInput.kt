@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import org.midorinext.android.R
@@ -67,7 +68,8 @@ fun ToolbarInput(
     modifier: Modifier = Modifier,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
-    onMidoriIconClicked: () -> Unit = {}
+    onMidoriIconClicked: () -> Unit = {},
+    fieldHeight: Dp = AddressBarHeight,
 ) {
     val localStyle = MaterialTheme.typography.bodyLarge
     val mergedStyle = localStyle.merge(TextStyle(color = LocalContentColor.current))
@@ -113,6 +115,7 @@ fun ToolbarInput(
         ToolbarDecorator(
             state = toolbarState,
             hintColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            fieldHeight = fieldHeight,
             innerTextField = innerTextField,
             trailingIcons = {
                 if (toolbarState.hasFocus) {
@@ -169,7 +172,10 @@ fun ToolbarInput(
             decorationBox = decorationBox,
         )
     } else {
-        Box(modifier = modifier.clickable { toolbarState.updateFocus(true) }) {
+        Box(
+            modifier = modifier.clickable { toolbarState.updateFocus(true) },
+            contentAlignment = Alignment.CenterStart,
+        ) {
             decorationBox {
                 Text(
                     text = toolbarState.text.text,

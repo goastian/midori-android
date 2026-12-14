@@ -406,6 +406,10 @@ class AppPreferencesRepository internal constructor(
         }
     }
 
+    suspend fun updateCompactTabStrip(enabled: Boolean) {
+        datastore.updateData { it.toBuilder().setCompactTabStrip(enabled).build() }
+    }
+
     suspend fun updateCloseTabsOnExit(enabled: Boolean) {
         datastore.updateData { it.toBuilder().setCloseTabsOnExit(enabled).build() }
     }

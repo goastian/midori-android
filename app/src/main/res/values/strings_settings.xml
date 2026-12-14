@@ -33,6 +33,8 @@
     <string name="tabs_view_label">Tab settings</string>
     <string name="tab_strip_label">Show tab bar</string>
     <string name="tab_strip_description">Show open tabs in a bar at the top of the browser.</string>
+    <string name="compact_tab_strip_label">Compact tabs and address bar</string>
+    <string name="compact_tab_strip_description">Fit more tabs on screen and leave more space for web pages.</string>
     <string name="close_tabs_on_exit_label">Close tabs on exit</string>
     <string name="close_tabs_on_exit_description">Close all tabs when you quit Midori or remove it from recent apps. Start with a new tab next time.</string>
     <string name="available_tabs_view_grid">Grid</string>
