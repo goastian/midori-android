@@ -2,7 +2,7 @@ package org.midorinext.android.ui.theme
 
 import android.app.Activity
 import android.os.Build
-import android.view.WindowManager
+import android.view.Window
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -20,6 +19,12 @@ import org.midorinext.android.R
 import org.midorinext.android.ui.animation.LocalReduceMotion
 import org.midorinext.android.ui.animation.MidoriMotion
 import org.midorinext.android.ui.animation.systemReduceMotionRequested
+
+internal fun Window.enableEdgeToEdgeBeforeAndroid15() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        WindowCompat.enableEdgeToEdge(this)
+    }
+}
 
 data class MidoriIcons(
     @DrawableRes val zap: Int,
@@ -250,19 +255,11 @@ fun MidoriBrowserTheme(
     if (updateSystemBars && !view.isInEditMode) {
         val window = (view.context as Activity).window
         SideEffect {
-            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                @Suppress("DEPRECATION")
-                window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
+            val useDarkIcons = !(darkTheme || privacy)
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = useDarkIcons
+                isAppearanceLightNavigationBars = useDarkIcons
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                @Suppress("DEPRECATION")
-                window.statusBarColor = colorScheme.surface.toArgb()
-                @Suppress("DEPRECATION")
-                window.navigationBarColor = colorScheme.surface.toArgb()
-            }
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !(darkTheme || privacy)
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !(darkTheme || privacy)
         }
     }
 

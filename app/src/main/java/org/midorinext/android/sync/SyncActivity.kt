@@ -28,6 +28,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 import org.midorinext.android.R
 import org.midorinext.android.ui.theme.MidoriBrowserTheme
+import org.midorinext.android.ui.theme.enableEdgeToEdgeBeforeAndroid15
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -35,6 +36,7 @@ class SyncActivity : ComponentActivity() {
     @Inject internal lateinit var coordinator: SyncCoordinator
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.enableEdgeToEdgeBeforeAndroid15()
         SyncScheduler.start(applicationContext, coordinator)
         handle(intent)
         setContent { MidoriBrowserTheme { SyncScreen(coordinator, onBack = { finish() }) } }
@@ -82,7 +84,8 @@ private fun SyncScreen(coordinator: SyncCoordinator, onBack: () -> Unit) {
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scan() else actionError = R.string.sync_camera_denied
     }
-    Scaffold(topBar = { SyncAppBar(onBack) }) { padding ->
+    Scaffold(modifier = Modifier.imePadding(), topBar = { SyncAppBar(onBack) }) { padding ->
+        val contentModifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
         if (!state.connected) {
             SyncWelcome(
                 busy = state.busy,
@@ -99,9 +102,9 @@ private fun SyncScreen(coordinator: SyncCoordinator, onBack: () -> Unit) {
                 },
                 loginCode = state.loginCode,
                 onCancelLogin = { loginUrl = null; run { coordinator.cancelLogin() } },
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = contentModifier,
             )
-        } else Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        } else Column(contentModifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             actionError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             state.error?.let { Text(stringResource(syncError(it)), color = MaterialTheme.colorScheme.error) }

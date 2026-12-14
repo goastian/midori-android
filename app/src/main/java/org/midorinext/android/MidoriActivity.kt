@@ -9,6 +9,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.viewmodel.CreationExtras
 import org.midorinext.android.ext.withoutIntentDefaultArgs
+import org.midorinext.android.ui.theme.enableEdgeToEdgeBeforeAndroid15
 
 open class MidoriActivity: AppCompatActivity() {
     private var imm: InputMethodManager? = null
@@ -20,6 +21,7 @@ open class MidoriActivity: AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.enableEdgeToEdgeBeforeAndroid15()
         imm = ContextCompat.getSystemService(this, InputMethodManager::class.java)
     }
 

@@ -56,7 +56,11 @@
         </provider>
 
         <activity android:name=".sync.SyncQrActivity" android:exported="false" />
-        <activity android:name=".sync.SyncActivity" android:exported="true" android:launchMode="singleTask">
+        <activity
+            android:name=".sync.SyncActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -148,7 +152,7 @@
         <activity
             android:name=".widget.WidgetActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
-            android:windowSoftInputMode="stateAlwaysVisible"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
             android:launchMode="singleTask"
             android:exported="true">

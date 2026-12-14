@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
@@ -118,7 +119,7 @@ fun MidoriBrowserApp(
     MidoriBrowserTheme(
         darkTheme = darkTheme,
         privacy = if (trayIsVisible) trayPrivacy ?: isPrivate else isPrivate,
-        updateSystemBars = !trayIsVisible,
+        updateSystemBars = !showOnboarding && !trayIsVisible,
     ) {
         if (showOnboarding) {
             val searchEngine = SearchEngines.resolve(preferences.searchEngine)
@@ -152,7 +153,7 @@ fun MidoriBrowserApp(
                     navController = navController,
                     appViewModel = applicationViewModel,
                     onTabsPrivacyChanged = { trayPrivacy = it },
-                    modifier = Modifier.padding(scaffoldPadding)
+                    modifier = Modifier.padding(scaffoldPadding).consumeWindowInsets(scaffoldPadding)
                 )
                 ZapFeature(state = applicationViewModel.zapState)
                 ExtensionPrompt()

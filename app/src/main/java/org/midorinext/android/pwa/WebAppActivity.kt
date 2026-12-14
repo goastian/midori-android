@@ -6,8 +6,10 @@ import android.widget.Toast
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,7 @@ import org.midorinext.android.ui.browser.mozaccompose.WindowFeature
 import org.midorinext.android.ui.browser.mozaccompose.permissions.PermissionsFeature
 import org.midorinext.android.ui.browser.mozaccompose.prompts.PromptFeature
 import org.midorinext.android.ui.theme.MidoriBrowserTheme
+import org.midorinext.android.ui.theme.enableEdgeToEdgeBeforeAndroid15
 import mozilla.components.browser.engine.gecko.permission.GeckoSitePermissionsStorage
 import javax.inject.Inject
 
@@ -65,6 +68,7 @@ class WebAppActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         (application as org.midorinext.android.MidoriApplication).initializeBrowser("web_app_activity")
         super.onCreate(savedInstanceState)
+        window.enableEdgeToEdgeBeforeAndroid15()
         val startUrl = intent?.dataString ?: return finish()
         lifecycleScope.launch {
             val app = repository.get(startUrl)
@@ -184,7 +188,10 @@ private fun WebAppPage(
     PromptFeature(store = store, exitFullscreenUseCase = sessions.exitFullscreen, appPreferences = appPreferences, loginRepository = loginRepository)
     PermissionsFeature(store = store, storage = permissionsStorage)
 
-    EngineView(engine = engine, modifier = Modifier.fillMaxSize().safeDrawingPadding()) { engineView ->
+    EngineView(
+        engine = engine,
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
+    ) { engineView ->
         SessionFeature(
             engineView = engineView,
             store = store,

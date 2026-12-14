@@ -32,10 +32,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,7 +64,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -218,8 +216,7 @@ fun MidoriOnboarding(
             .fillMaxSize()
             .background(OnboardingPaper)
             .midoriTexture()
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .safeDrawingPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         OnboardingProgress(page = stepIndex, pageCount = steps.size)
@@ -391,8 +388,6 @@ private fun MidoriOnboardingSystemBars() {
     val view = LocalView.current
     SideEffect {
         val activity = view.context as? Activity ?: return@SideEffect
-        activity.window.statusBarColor = OnboardingPaper.toArgb()
-        activity.window.navigationBarColor = OnboardingPaper.toArgb()
         WindowCompat.getInsetsController(activity.window, view).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
