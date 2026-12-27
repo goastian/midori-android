@@ -23,7 +23,12 @@ jobs:
           printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
       - name: Install Android and Rust toolchains
         run: |
-          sdkmanager 'platforms;android-37' 'ndk;29.0.14206865'
+          sdkmanager="${ANDROID_HOME:?Android SDK missing}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
+          fi
+          test -x "$sdkmanager"
+          "$sdkmanager" 'platforms;android-37' 'ndk;29.0.14206865'
           rustup toolchain install 1.98.0 --profile minimal
           rustup target add --toolchain 1.98.0 aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - name: Build the debug APK
