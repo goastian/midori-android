@@ -1,0 +1,46 @@
+name: Build Android test APK
+
+on:
+  push:
+    tags:
+      - 'android-apk-*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select JDK 17
+        run: |
+          test -x "$JAVA_HOME_17_X64/bin/java"
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
+      - name: Install Android and Rust toolchains
+        run: |
+          sdkmanager 'platforms;android-37' 'ndk;29.0.14206865'
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup target add --toolchain 1.98.0 aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - name: Build the debug APK
+        run: |
+          version_code="$(sed -n 's/^PLAYSTORE_VERSION_CODE=//p' version.properties)"
+          [[ "$version_code" =~ ^[1-9][0-9]*$ ]]
+          ./gradlew --console=plain :app:assembleOriginalPlaystoreDebug \
+            "-Pplaystore_version_code=$version_code"
+      - name: Prepare the universal test APK and checksum
+        run: |
+          mkdir apk-artifact
+          cp app/build/outputs/apk/originalPlaystore/debug/*-universal-debug.apk apk-artifact/
+          cd apk-artifact
+          sha256sum -- *.apk > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: midori-android-${{ github.ref_name }}-debug
+          path: apk-artifact/
+          if-no-files-found: error
+          retention-days: 14
