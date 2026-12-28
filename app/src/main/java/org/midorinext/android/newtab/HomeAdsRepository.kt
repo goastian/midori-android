@@ -1,6 +1,7 @@
 package org.midorinext.android.newtab
 
 import android.content.Context
+import android.content.SharedPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,6 +17,8 @@ import mozilla.components.concept.fetch.Request
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.io.IOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -24,23 +27,33 @@ import javax.inject.Singleton
 import org.midorinext.android.BuildConfig
 
 @Singleton
-class HomeAdsRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+class HomeAdsRepository internal constructor(
     private val clientProvider: dagger.Lazy<Client>,
+    preferences: Lazy<SharedPreferences>,
+    private val deviceCategory: () -> String,
+    private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
+    @Inject constructor(@ApplicationContext context: Context, clientProvider: dagger.Lazy<Client>) : this(
+        clientProvider,
+        lazy { context.getSharedPreferences("home_ads", Context.MODE_PRIVATE) },
+        {
+            when {
+                context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PC) -> "desktop"
+                context.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+                else -> "mobile"
+            }
+        },
+    )
+
     private val requests = Semaphore(3)
     private val telemetryScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
-    val deviceType: String get() = when {
-        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PC) -> "desktop"
-        context.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
-        else -> "mobile"
-    }
+    val deviceType: String get() = deviceCategory()
     private val origin = homeAdsOrigin(BuildConfig.ASTIAN_ADS_URL, BuildConfig.DEBUG)
-    private val cacheStorage by lazy { context.getSharedPreferences("home_ads", Context.MODE_PRIVATE) }
+    private val cacheStorage by preferences
     private val creativeFields = listOf("ad_id", "format_id", "placement", "channel", "interaction_contract", "bookmark_key",
         "icon_url", "image_url", "title", "description", "cta", "disclosure_required", "sponsor_label", "locale")
     private val visitorId by lazy {
-        val storage = context.getSharedPreferences("home_ads", Context.MODE_PRIVATE)
+        val storage = cacheStorage
         val saved = storage.getString("visitor_id", null)
         val valid = saved?.takeIf { runCatching { UUID.fromString(it).toString() == it }.getOrDefault(false) }
         valid ?: UUID.randomUUID().toString().also { storage.edit().putString("visitor_id", it).apply() }
@@ -66,6 +79,7 @@ class HomeAdsRepository @Inject constructor(
         }
         val response = try {
             request("/newtab/catalog", query = context(locale), extraHeaders = etag?.let { mapOf("If-None-Match" to it) }.orEmpty())
+                .also { check(it.status == 304 || it.status in 200..299) }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) { return cached ?: throw error }
         if (response.status == 304) return requireNotNull(cached)
@@ -75,15 +89,13 @@ class HomeAdsRepository @Inject constructor(
         return catalog
     }
 
-    suspend fun decision(key: String, locale: Locale): HomeAdDecision? = decision(key, locale, true)
-
-    private suspend fun decision(key: String, locale: Locale, allowCached: Boolean): HomeAdDecision? {
+    suspend fun decision(key: String, locale: Locale): HomeAdDecision? {
         require(homeAdsKeyPattern.matches(key))
         val cacheKey = cacheKey("creative", locale, key)
-        val cached = if (allowCached) storedJson(cacheKey)?.takeIf {
+        val cached = storedJson(cacheKey)?.takeIf {
             it.optString("creative_contract") == "ads-creative-v1" && it.optLong("ad_id") > 0 &&
                 Regex("[a-f0-9]{64}").matches(it.optString("creative_version"))
-        } else null
+        }
         val query = context(locale) + ("bookmark_key" to key)
         var response = if (cached == null) request("/newtab", query = query) else request("/newtab/lease",
             body = JSONObject(query).put("cached_ad_id", cached.getLong("ad_id"))
@@ -116,7 +128,6 @@ class HomeAdsRepository @Inject constructor(
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) {
             cacheStorage.edit().remove(cacheKey).apply()
-            if (cached != null) return decision(key, locale, false)
             throw error
         }
     }
@@ -130,20 +141,14 @@ class HomeAdsRepository @Inject constructor(
 
     suspend fun render(ad: HomeAdDecision): Boolean = event("/render", ad)
 
-    suspend fun impression(ad: HomeAdDecision): Boolean {
-        repeat(2) { attempt ->
-            if (event("/impression", ad)) return true
-            if (attempt == 0 && ad.isActive()) delay(200)
-        }
-        return false
-    }
+    suspend fun impression(ad: HomeAdDecision): Boolean = event("/impression", ad)
 
     suspend fun dismissed(ad: HomeAdDecision): Boolean = event("/client-event", ad, JSONObject()
         .put("event_id", UUID.randomUUID().toString()).put("event_type", "ad_dismissed"))
 
     private suspend fun event(path: String, ad: HomeAdDecision, body: JSONObject = JSONObject()): Boolean {
         if (!ad.isActive()) return false
-        val (status, _) = request(path, body = body.put("impression_token", ad.impressionToken))
+        val (status, _) = request(path, body = body.put("impression_token", ad.impressionToken), expiresAt = ad.expiresAt)
         return status in 200..299
     }
 
@@ -168,11 +173,7 @@ class HomeAdsRepository @Inject constructor(
     private fun sendInteraction(body: JSONObject) {
         telemetryScope.launch {
             try {
-                repeat(2) { attempt ->
-                    val (status, _) = request("/interaction", body = body)
-                    if (status in 200..299 || status in 400..499 && status != 429) return@launch
-                    if (attempt == 0) delay(500)
-                }
+                request("/interaction", body = body)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { }
         }
@@ -187,8 +188,8 @@ class HomeAdsRepository @Inject constructor(
 
     private suspend fun request(
         path: String, query: Map<String, String> = emptyMap(), body: JSONObject? = null,
-        extraHeaders: Map<String, String> = emptyMap(), readBody: Boolean = body == null,
-    ): HomeAdsHttpResponse = retryNetworkRequest {
+        extraHeaders: Map<String, String> = emptyMap(), readBody: Boolean = body == null, expiresAt: Long = Long.MAX_VALUE,
+    ): HomeAdsHttpResponse = retryRequest(readBody, expiresAt) {
         withContext(Dispatchers.IO) {
             requests.withPermit {
                 val coroutineContext = currentCoroutineContext()
@@ -216,8 +217,9 @@ class HomeAdsRepository @Inject constructor(
                         coroutineContext.ensureActive()
                         val status = response.status
                         val etag = response.headers["ETag"]
-                        if (!readBody || status in setOf(204, 304, 404, 405)) return@withPermit HomeAdsHttpResponse(status, null, etag)
-                        check(status in 200..299)
+                        if (!readBody || status !in 200..299 || status == 204) {
+                            return@withPermit HomeAdsHttpResponse(status, null, etag, response.headers["Retry-After"])
+                        }
                         val text = response.body.useBufferedReader { reader ->
                             val result = StringBuilder()
                             val buffer = CharArray(4096)
@@ -239,12 +241,35 @@ class HomeAdsRepository @Inject constructor(
         }
     }
 
-    private suspend fun <T> retryNetworkRequest(request: suspend () -> T): T {
-        return try { request() } catch (_: IOException) {
-            delay(500)
-            request()
+    private suspend fun retryRequest(delivery: Boolean, expiresAt: Long, send: suspend () -> HomeAdsHttpResponse): HomeAdsHttpResponse {
+        val first = try { send() } catch (error: IOException) {
+            // A lost delivery response may already have allocated a decision.
+            if (delivery || expiresAt - System.currentTimeMillis() <= 500) throw error
+            pause(500)
+            if (System.currentTimeMillis() >= expiresAt) throw error
+            return send()
         }
+        val status = first.status
+        val retryable = if (delivery) status == 429 || status == 503
+            else status == 408 || status == 425 || status == 429 || status in 500..599
+        if (!retryable) return first
+        val wait = homeAdsRetryDelay(first.retryAfter)
+        val budget = if (delivery) 6_000L else 60_000L
+        if (wait > budget || wait >= expiresAt - System.currentTimeMillis()) return first
+        pause(wait)
+        return if (System.currentTimeMillis() < expiresAt) send() else first
     }
 }
 
-private data class HomeAdsHttpResponse(val status: Int, val json: JSONObject?, val etag: String?)
+internal fun homeAdsRetryDelay(header: String?, now: Long = System.currentTimeMillis()): Long {
+    val value = header?.trim() ?: return 500
+    if (value.isNotEmpty() && value.all { it in '0'..'9' }) {
+        val seconds = value.toLongOrNull() ?: return Long.MAX_VALUE
+        return seconds.coerceAtMost(Long.MAX_VALUE / 1000) * 1000
+    }
+    return runCatching {
+        (ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() - now).coerceAtLeast(0)
+    }.getOrDefault(500)
+}
+
+private data class HomeAdsHttpResponse(val status: Int, val json: JSONObject?, val etag: String?, val retryAfter: String? = null)

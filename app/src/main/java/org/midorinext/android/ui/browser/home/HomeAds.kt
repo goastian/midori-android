@@ -44,7 +44,7 @@ internal fun homeAdsVisibility(key: String, enabled: Boolean, viewModel: NativeH
     LaunchedEffect(key, enabled, visible, focused, ad?.decisionId, state.session, state.catalog != null, owner) {
         if (!enabled || !visible || !focused) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (ad == null) viewModel.prepareHomeAd(key)
+            if (ad == null || viewModel.ads.value.decisions[key]?.decisionId != ad.decisionId) viewModel.prepareHomeAd(key)
             else {
                 withFrameNanos { }
                 val exposure = viewModel.beginHomeAdExposure(ad, position)

@@ -148,7 +148,18 @@ class NativeHomeViewModel @Inject constructor(
     }
 
     fun finishHomeAdExposure(exposure: HomeAdExposure) {
-        if (exposures[exposure.ad.bookmarkKey] === exposure) exposures.remove(exposure.ad.bookmarkKey)
+        val ad = exposure.ad
+        val key = ad.bookmarkKey
+        if (exposures[key] === exposure) {
+            exposures.remove(key)
+            if (mutableAds.value.decisions[key]?.decisionId == ad.decisionId) {
+                adRequests.remove(key)
+                renderedAds.remove(ad.decisionId)
+                impressedAds.remove(ad.decisionId)
+                adReadyAt.remove(key)
+                mutableAds.value = mutableAds.value.copy(decisions = mutableAds.value.decisions - key)
+            }
+        }
         adsProvider.get().finishExposure(exposure)
     }
 
