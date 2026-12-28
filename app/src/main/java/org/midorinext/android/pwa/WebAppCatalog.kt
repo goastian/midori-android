@@ -6,6 +6,7 @@ data class WebAppSuggestion(val name: String, val url: String)
 object WebAppCatalog {
     val suggestions = listOf(
         WebAppSuggestion("MiWallet", "https://midoriwallet.com/wallet"),
+        WebAppSuggestion("CuentoNautas", "https://cuentonautas.com/"),
         WebAppSuggestion("Telegram", "https://web.telegram.org/"),
         WebAppSuggestion("Discord", "https://discord.com/app"),
         WebAppSuggestion("X", "https://x.com/"),
