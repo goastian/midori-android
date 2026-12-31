@@ -32,6 +32,7 @@ class HomeAdsRepository internal constructor(
     preferences: Lazy<SharedPreferences>,
     private val deviceCategory: () -> String,
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val resultPilot: Boolean = BuildConfig.ASTIAN_ADS_RESULT_PILOT,
 ) {
     @Inject constructor(@ApplicationContext context: Context, clientProvider: dagger.Lazy<Client>) : this(
         clientProvider,
@@ -118,7 +119,7 @@ class HomeAdsRepository internal constructor(
                     payload.keys().forEach { merged.put(it, payload.get(it)) }
                 }
             } else payload
-            val decision = parseHomeAdDecision(json, key, origin = origin)
+            val decision = parseHomeAdDecision(json, key, origin = origin, resultPilot = resultPilot)
             if (json.optString("creative_contract") == "ads-creative-v1" && Regex("[a-f0-9]{64}").matches(json.optString("creative_version"))) {
                 val creative = JSONObject().put("creative_contract", "ads-creative-v1").put("creative_version", json.getString("creative_version"))
                 creativeFields.filter(json::has).forEach { creative.put(it, json.get(it)) }
@@ -133,7 +134,7 @@ class HomeAdsRepository internal constructor(
     }
 
     private fun cacheKey(kind: String, locale: Locale, bookmark: String = "") =
-        "$kind:v1:$origin:$visitorId:${homeAdsLanguage(locale)}:$deviceType:$bookmark"
+        "$kind:v1:$origin:$visitorId:${homeAdsLanguage(locale)}:$deviceType:$bookmark" + if (resultPilot) ":results" else ""
 
     private fun storedJson(key: String): JSONObject? = runCatching {
         cacheStorage.getString(key, null)?.let(::JSONObject)
@@ -201,6 +202,11 @@ class HomeAdsRepository internal constructor(
                     append("Accept", "application/json")
                     append("X-Ads-Contract-Version", "ads-events.v1")
                     append("X-Ads-Source", "midori_android")
+                    if (resultPilot && (path == "/newtab" || path.startsWith("/newtab/"))) {
+                        append("X-Ads-Contract", "ads-channel-v2")
+                        append("X-Ads-Billing-Models", "vcpm,cpa,cpi")
+                        append("X-Ads-Platform", "android")
+                    }
                     append("X-Ads-Client-Version", BuildConfig.VERSION_NAME.takeIf {
                         Regex("[a-zA-Z0-9._-]{1,80}").matches(it)
                     } ?: "unknown")

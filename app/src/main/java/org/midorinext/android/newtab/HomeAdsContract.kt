@@ -76,14 +76,31 @@ internal fun parseHomeAdsCatalog(json: JSONObject, origin: String = HOME_ADS_ORI
     }
 }
 
-internal fun parseHomeAdDecision(json: JSONObject, key: String, now: Long = System.currentTimeMillis(), origin: String = HOME_ADS_ORIGIN): HomeAdDecision {
-    require(json.getString("contract_version") == "ads-channel-v1")
+internal fun parseHomeAdDecision(
+    json: JSONObject,
+    key: String,
+    now: Long = System.currentTimeMillis(),
+    origin: String = HOME_ADS_ORIGIN,
+    resultPilot: Boolean = false,
+): HomeAdDecision {
+    require(json.getString("contract_version") == if (resultPilot) "ads-channel-v2" else "ads-channel-v1")
+    if (resultPilot) require(json.getString("surface") == "android_home")
     require(json.getString("format_id") == "newtab_icon_v1")
     require(json.getString("channel") == "midori_tab" && json.getString("placement") == "new_tab")
     require(json.getString("bookmark_key") == key && homeAdsKeyPattern.matches(key))
     val billing = json.getJSONObject("billing")
     val funding = billing.getString("funding_type")
-    require(billing.getString("model") == "vcpm" && funding in setOf("house", "prepaid"))
+    val model = billing.getString("model")
+    require(funding in setOf("house", "prepaid"))
+    if (model != "vcpm") {
+        val scope = when (model) {
+            "cpa" -> "confirmed_action"
+            "cpi" -> "confirmed_acquisition"
+            else -> error("Unsupported billing model")
+        }
+        require(resultPilot && billing.getString("charge_scope") == scope &&
+            billing.getLong("impression_charge_micros") == 0L && billing.getLong("click_charge_micros") == 0L)
+    }
     val amount = billing.getLong("amount_micros")
     require(amount >= 0 && (funding != "house" || amount == 0L))
     require(Regex("[A-Z]{3}").matches(billing.getString("currency")))
@@ -102,7 +119,13 @@ internal fun parseHomeAdDecision(json: JSONObject, key: String, now: Long = Syst
         require(json.isNull("sponsor_label") && json.isNull("transparency"))
         emptyList()
     }
-    listOf("opportunity_id", "request_id", "decision_id", "impression_token", "attribution_token").forEach {
+    val keys = listOf("opportunity_id", "request_id", "decision_id", "impression_token")
+    if (model == "cpi") {
+        val destination = json.getJSONObject("destination")
+        require(json.isNull("attribution_token") && destination.getString("type") == "app_store" &&
+            destination.getString("platform") == "android")
+    }
+    (if (model == "cpi") keys else keys + "attribution_token").forEach {
         require(json.getString(it).let { value -> value.isNotBlank() && value.length <= 16384 })
     }
     require(json.getLong("ad_id") > 0)

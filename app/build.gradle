@@ -121,6 +121,8 @@ android {
         versionCode configuredPlaystoreVersionCode
         versionName "11.9.6.4"
         buildConfigField "String", "ASTIAN_ADS_URL", '"https://ads.astian.org"'
+        buildConfigField "boolean", "ASTIAN_ADS_RESULT_PILOT",
+                (readConfigValue("astian_ads_result_pilot", "false").toString() == "true").toString()
         buildConfigField "String", "RELEASE_CODENAME", groovy.json.JsonOutput.toJson(
                 readConfigValue("release_codename", "Pillar of Autumn").toString().trim())
         buildConfigField "String", "SENTRY_DSN", groovy.json.JsonOutput.toJson(

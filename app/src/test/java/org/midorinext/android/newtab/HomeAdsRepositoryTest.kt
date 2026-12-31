@@ -15,9 +15,9 @@ import org.junit.Test
 
 class HomeAdsRepositoryTest {
     private data class Reply(val status: Int, val body: String = "", val headers: Map<String, String> = emptyMap())
-    private data class Call(val path: String, val method: Request.Method, val etag: String?, val body: String?)
+    private data class Call(val path: String, val method: Request.Method, val etag: String?, val body: String?, val contract: String?)
 
-    private class Fixture(vararg responses: Reply) {
+    private class Fixture(vararg responses: Reply, resultPilot: Boolean = false) {
         private val queue = ArrayDeque(responses.toList())
         val calls = mutableListOf<Call>()
         val waits = mutableListOf<Long>()
@@ -26,7 +26,7 @@ class HomeAdsRepositoryTest {
         private val client = object : Client() {
             override fun fetch(request: Request): Response {
                 calls += Call(URI(request.url).path, request.method, request.headers?.get("If-None-Match"),
-                    request.body?.useStream { it.bufferedReader().readText() })
+                    request.body?.useStream { it.bufferedReader().readText() }, request.headers?.get("X-Ads-Contract"))
                 val reply = queue.removeFirst()
                 val headers = MutableHeaders().apply { reply.headers.forEach { (key, value) -> append(key, value) } }
                 return Response(request.url, reply.status, headers, Response.Body(reply.body.byteInputStream()))
@@ -49,12 +49,32 @@ class HomeAdsRepositoryTest {
                 }
             }
         }
-        val repository = HomeAdsRepository({ client }, prefs, { "mobile" }, { waits.add(it) })
+        val repository = HomeAdsRepository({ client }, prefs, { "mobile" }, { waits.add(it) }, resultPilot)
 
         private fun <T> proxy(type: Class<T>, run: (Any, String, Array<out Any?>) -> Any?): T =
             requireNotNull(type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
                 run(self, method.name, args ?: emptyArray())
             }))
+    }
+
+    @Test fun result_pilot_accepts_android_cpa_and_cpi_without_charging_the_click() = runBlocking {
+        for ((model, scope) in listOf("cpa" to "confirmed_action", "cpi" to "confirmed_acquisition")) {
+            val payload = JSONObject(decision(1, "a".repeat(64)))
+                .put("contract_version", "ads-channel-v2").put("surface", "android_home")
+            val billing = payload.getJSONObject("billing").put("model", model).put("charge_scope", scope)
+                .put("impression_charge_micros", 0).put("click_charge_micros", 0)
+            if (model == "cpi") {
+                payload.put("attribution_token", JSONObject.NULL)
+                    .put("destination", JSONObject().put("type", "app_store").put("platform", "android"))
+            }
+            val valid = payload.toString()
+            billing.put("click_charge_micros", 1)
+            val f = Fixture(Reply(200, valid), Reply(200, payload.toString()), resultPilot = true)
+            assertEquals("decision-1", f.repository.decision("bookmark", Locale.ENGLISH)?.decisionId)
+            assertEquals("ads-channel-v2", f.calls.first().contract)
+            assertTrue(runCatching { f.repository.decision("bookmark", Locale.ENGLISH) }.isFailure)
+            assertTrue(runCatching { parseHomeAdDecision(JSONObject(valid), "bookmark") }.isFailure)
+        }
     }
 
     private fun decision(id: Int, version: String, compact: Boolean = false): String {
